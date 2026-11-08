@@ -16,6 +16,7 @@ import {
   TestCasePaginationResponse,
   TestCaseResponse,
   toTestCaseResponse,
+  toTestCaseSummaryResponse,
   UpdateTestCaseRequest,
 } from '../models/test-case.model';
 
@@ -69,10 +70,12 @@ export class TestCaseService {
 
     return {
       data: testCases.map((testCase) =>
-        toTestCaseResponse(
-          testCase,
-          isAdmin ? toExerciseRefResponse(testCase.exercise) : undefined,
-        ),
+        isAdmin
+          ? toTestCaseResponse(
+              testCase,
+              toExerciseRefResponse(testCase.exercise),
+            )
+          : toTestCaseSummaryResponse(testCase, false),
       ),
       pagination: {
         page: data.page,

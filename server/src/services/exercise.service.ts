@@ -5,9 +5,6 @@ import { prisma } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
-import { Validation } from '../validations/validation';
-import { ExerciseValidation } from '../validations/exercise.validation';
-
 import { JwtPayload } from '../models/auth.model';
 import { toMaterialRefResponse } from '../models/material.model';
 import {
@@ -18,8 +15,14 @@ import {
   ExerciseResponse,
   toExerciseDetailResponse,
   toExerciseResponse,
+  toExerciseSummaryResponse,
   UpdateExerciseRequest,
 } from '../models/exercise.model';
+
+import { Validation } from '../validations/validation';
+import { ExerciseValidation } from '../validations/exercise.validation';
+
+import { LearningPathService } from './learning-path.service';
 
 export class ExerciseService {
   static async getExercises(
@@ -85,10 +88,12 @@ export class ExerciseService {
 
     return {
       data: exercises.map((exercise) =>
-        toExerciseResponse(
-          exercise,
-          isAdmin ? toMaterialRefResponse(exercise.material) : undefined,
-        ),
+        isAdmin
+          ? toExerciseResponse(
+              exercise,
+              toMaterialRefResponse(exercise.material),
+            )
+          : toExerciseSummaryResponse(exercise, false),
       ),
       pagination: {
         page: data.page,
@@ -133,6 +138,8 @@ export class ExerciseService {
     });
 
     if (!exercise) throw new ResponseError(404, 'Exercise not found');
+
+    await LearningPathService.assertExerciseUnlocked(exercise, user);
 
     return toExerciseDetailResponse(exercise, isAdmin);
   }

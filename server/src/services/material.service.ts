@@ -5,9 +5,6 @@ import { prisma } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
-import { Validation } from '../validations/validation';
-import { MaterialValidation } from '../validations/material.validation';
-
 import { JwtPayload } from '../models/auth.model';
 import { toModuleRefResponse } from '../models/module.model';
 import {
@@ -18,13 +15,19 @@ import {
   MaterialResponse,
   toMaterialDetailResponse,
   toMaterialResponse,
+  toMaterialSummaryResponse,
   UpdateMaterialRequest,
 } from '../models/material.model';
+
+import { Validation } from '../validations/validation';
+import { MaterialValidation } from '../validations/material.validation';
 
 import {
   getPlainTextFromHtml,
   sanitizeMaterialContent,
 } from '../utils/sanitize-material-content';
+
+import { LearningPathService } from './learning-path.service';
 
 export class MaterialService {
   static async getMaterials(
@@ -78,10 +81,9 @@ export class MaterialService {
 
     return {
       data: materials.map((material) =>
-        toMaterialResponse(
-          material,
-          isAdmin ? toModuleRefResponse(material.module) : undefined,
-        ),
+        isAdmin
+          ? toMaterialResponse(material, toModuleRefResponse(material.module))
+          : toMaterialSummaryResponse(material, false),
       ),
       pagination: {
         page: data.page,
@@ -121,6 +123,8 @@ export class MaterialService {
     });
 
     if (!material) throw new ResponseError(404, 'Material not found');
+
+    await LearningPathService.assertMaterialUnlocked(material, user);
 
     return toMaterialDetailResponse(material, isAdmin);
   }
@@ -209,7 +213,7 @@ export class MaterialService {
           if (target?.includes('slug')) {
             throw new ResponseError(400, 'Slug already exists');
           }
-          
+
           if (target?.includes('order')) {
             throw new ResponseError(
               400,

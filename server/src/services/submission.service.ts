@@ -9,9 +9,6 @@ import { prisma } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
-import { Validation } from '../validations/validation';
-import { SubmissionValidation } from '../validations/submission.validation';
-
 import { JwtPayload } from '../models/auth.model';
 import { toUserRefResponse } from '../models/user.model';
 import { toExerciseRefResponse } from '../models/exercise.model';
@@ -26,10 +23,15 @@ import {
   toSubmissionResponse,
 } from '../models/submission.model';
 
+import { Validation } from '../validations/validation';
+import { SubmissionValidation } from '../validations/submission.validation';
+
 import { gradeSubmissionCode } from '../utils/grade-exercise';
 import { normalizeCodeForCompare } from '../utils/normalize-code-for-compare';
 
 import { submissionQueue } from '../queues/submission.queue';
+
+import { LearningPathService } from './learning-path.service';
 
 export class SubmissionService {
   static async getSubmissions(
@@ -168,6 +170,8 @@ export class SubmissionService {
       throw new ResponseError(404, 'Exercise not found');
     }
 
+    await LearningPathService.assertExerciseUnlocked(exercise, user);
+
     try {
       const { status, results } = await gradeSubmissionCode(
         data.code,
@@ -234,6 +238,8 @@ export class SubmissionService {
     ) {
       throw new ResponseError(404, 'Exercise not found');
     }
+
+    await LearningPathService.assertExerciseUnlocked(exercise, user);
 
     const latestPassedSubmission = await prisma.submission.findFirst({
       where: {

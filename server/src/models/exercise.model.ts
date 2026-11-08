@@ -100,7 +100,9 @@ export type ExerciseRefResponse = {
   order: number;
 };
 
-export type ExercisePaginationResponse = PaginationResponse<ExerciseResponse>;
+export type ExercisePaginationResponse = PaginationResponse<
+  ExerciseResponse | ExerciseSummaryResponse
+>;
 
 export type ExerciseDetailResponse = ExerciseResponse & {
   testCases: TestCaseSummaryResponse[];

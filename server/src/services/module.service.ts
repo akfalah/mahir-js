@@ -20,6 +20,8 @@ import {
 import { Validation } from '../validations/validation';
 import { ModuleValidation } from '../validations/module.validation';
 
+import { LearningPathService } from './learning-path.service';
+
 export class ModuleService {
   static async getModules(
     user: JwtPayload | undefined,
@@ -98,6 +100,8 @@ export class ModuleService {
     });
 
     if (!module) throw new ResponseError(404, 'Module not found');
+
+    await LearningPathService.assertModuleUnlocked(module, user);
 
     return toModuleDetailResponse(module, isAdmin);
   }

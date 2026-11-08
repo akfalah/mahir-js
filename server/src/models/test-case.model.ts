@@ -73,7 +73,9 @@ export type TestCaseSummaryResponse = {
   isPublished?: boolean;
 };
 
-export type TestCasePaginationResponse = PaginationResponse<TestCaseResponse>;
+export type TestCasePaginationResponse = PaginationResponse<
+  TestCaseResponse | TestCaseSummaryResponse
+>;
 
 export function toTestCaseResponse(
   testCase: TestCase,

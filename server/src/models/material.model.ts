@@ -76,7 +76,9 @@ export type MaterialRefResponse = {
   order: number;
 };
 
-export type MaterialPaginationResponse = PaginationResponse<MaterialResponse>;
+export type MaterialPaginationResponse = PaginationResponse<
+  MaterialResponse | MaterialSummaryResponse
+>;
 
 export type MaterialDetailResponse = MaterialResponse & {
   exercises: ExerciseSummaryResponse[];
