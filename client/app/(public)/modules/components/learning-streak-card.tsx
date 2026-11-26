@@ -1,18 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { cn } from 'cn';
-
-import { Check, Flame } from 'lucide-react';
 
 import { LearningStreak } from '@/types';
 
+import { useFetch } from '@/hooks/use-fetch';
+
 import { useAuthStore } from '@/stores/use-auth-store';
 
-import { fetchLearningStreak } from '@/lib/fetch';
-import { addDays } from '@/lib/helpers/date-formatter';
+import { addDays } from '@/lib/helpers/add-days';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+
+import { FetchBoundary } from '@/components/shared/fetch-boundary';
+
+import { Check, Flame } from 'lucide-react';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -43,34 +46,100 @@ function buildWeek(today: string, activeDates: string[]) {
 
 function getMessage({ currentStreak, today, activeDates }: LearningStreak) {
   if (currentStreak === 0) return 'Start your streak today';
+
   if (activeDates.includes(today)) return 'Keep it up!';
+
   return 'Submit today to keep it going';
 }
 
+function StreakSkeleton() {
+  return (
+    <div className='flex flex-col gap-y-6'>
+      <div className='flex gap-x-4'>
+        <Skeleton className='size-12 lg:size-14 shrink-0 rounded-lg' />
+
+        <div className='flex flex-col gap-y-2'>
+          <Skeleton className='h-6 w-20' />
+          <Skeleton className='h-4 w-36' />
+        </div>
+      </div>
+
+      <div className='grid grid-cols-7 gap-2 lg:gap-3'>
+        {DAY_LABELS.map((label) => (
+          <div
+            key={label}
+            className='flex flex-col items-center gap-y-1 lg:gap-y-2'
+          >
+            <p className='text-[10px] lg:text-xs font-medium text-muted-foreground'>
+              {label}
+            </p>
+
+            <Skeleton className='size-7 lg:size-8 rounded-sm lg:rounded-md' />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StreakContent({ streak }: { streak: LearningStreak }) {
+  const week = buildWeek(streak.today, streak.activeDates);
+
+  return (
+    <div className='flex flex-col gap-y-6'>
+      <div className='flex gap-x-4'>
+        <div className='size-12 lg:size-14 shrink-0 flex items-center justify-center bg-orange-200 text-orange-600 rounded-lg'>
+          <Flame className='size-6 lg:size-8' />
+        </div>
+
+        <div className='flex flex-col gap-y-0.5'>
+          <p className='text-lg font-semibold'>
+            {streak.currentStreak} {streak.currentStreak === 1 ? 'Day' : 'Days'}
+          </p>
+
+          <span className='text-xs font-medium text-muted-foreground'>
+            {getMessage(streak)}
+          </span>
+        </div>
+      </div>
+
+      <div className='grid grid-cols-7 gap-2 lg:gap-3'>
+        {week.map(({ label, date, state }) => (
+          <div
+            key={date}
+            className='flex flex-col items-center gap-y-1 lg:gap-y-2'
+          >
+            <p className='text-[10px] lg:text-xs font-medium text-muted-foreground'>
+              {label}
+            </p>
+
+            <div
+              className={cn(
+                'size-7 lg:size-8 flex items-center justify-center border rounded-sm lg:rounded-md',
+                cellClass[state],
+              )}
+            >
+              {state === 'done' && <Check className='size-5 lg:size-6' />}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function LearningStreakCard() {
-  const { token } = useAuthStore();
+  const { user, hasHydrated } = useAuthStore();
+  const isStudent = hasHydrated && user?.role === 'STUDENT';
 
-  const [streak, setStreak] = useState<LearningStreak | null>(null);
-  const [hasError, setHasError] = useState(false);
+  const { data, loading, error, retry } = useFetch<LearningStreak>(
+    '/learning-streak',
+    undefined,
+    { enabled: isStudent },
+  );
 
-  useEffect(() => {
-    let isActive = true;
-
-    fetchLearningStreak(token)
-      .then((res) => {
-        if (isActive) setStreak(res.data);
-      })
-      .catch((error) => {
-        console.error('Failed to fetch learning streak:', error);
-        if (isActive) setHasError(true);
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, [token]);
-
-  const week = streak ? buildWeek(streak.today, streak.activeDates) : null;
+  // guests and admins don't have a streak
+  if (hasHydrated && !isStudent) return null;
 
   return (
     <Card className='py-6 gap-y-6'>
@@ -80,57 +149,15 @@ export function LearningStreakCard() {
         </CardTitle>
       </CardHeader>
 
-      <CardContent className='px-6 flex flex-col gap-y-6'>
-        <div className='flex gap-x-4'>
-          <div className='size-12 lg:size-14 shrink-0 flex items-center justify-center bg-orange-200 text-orange-600 rounded-lg'>
-            <Flame className='size-6 lg:size-8' />
-          </div>
-
-          <div className='flex flex-col gap-y-0.5'>
-            {streak ? (
-              <>
-                <p className='text-lg font-semibold'>
-                  {streak.currentStreak}{' '}
-                  {streak.currentStreak === 1 ? 'Day' : 'Days'}
-                </p>
-                <span className='text-xs font-medium text-muted-foreground'>
-                  {getMessage(streak)}
-                </span>
-              </>
-            ) : (
-              <span className='text-sm text-muted-foreground'>
-                {hasError ? "Couldn't load your streak" : 'Loading...'}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className='grid grid-cols-7 gap-3 overflow-x-scroll'>
-          {(
-            week ??
-            DAY_LABELS.map((label) => ({ label, date: label, state: null }))
-          ).map(({ label, date, state }) => (
-            <div
-              key={date}
-              className='flex flex-col items-center gap-y-2.5'
-            >
-              <p className='text-xs font-medium text-muted-foreground'>
-                {label}
-              </p>
-
-              <div
-                className={cn(
-                  'size-8 flex items-center justify-center border rounded-md',
-                  state
-                    ? cellClass[state]
-                    : 'bg-muted border-border animate-pulse',
-                )}
-              >
-                {state === 'done' && <Check className='size-6' />}
-              </div>
-            </div>
-          ))}
-        </div>
+      <CardContent className='px-6'>
+        <FetchBoundary
+          loading={!hasHydrated || loading}
+          error={error}
+          onRetry={retry}
+          skeleton={<StreakSkeleton />}
+        >
+          {data && <StreakContent streak={data} />}
+        </FetchBoundary>
       </CardContent>
     </Card>
   );

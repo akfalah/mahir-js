@@ -9,13 +9,9 @@ type ApiErrorResponse = {
 };
 
 function toErrorText(value: unknown): string | null {
-  if (!value) {
-    return null;
-  }
+  if (!value) return null;
 
-  if (typeof value === 'string') {
-    return value;
-  }
+  if (typeof value === 'string') return value;
 
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value);
@@ -25,9 +21,7 @@ function toErrorText(value: unknown): string | null {
     for (const item of value) {
       const text = toErrorText(item);
 
-      if (text) {
-        return text;
-      }
+      if (text) return text;
     }
 
     return null;
@@ -48,29 +42,27 @@ function toErrorText(value: unknown): string | null {
   return null;
 }
 
-export function getApiErrorMessage(error: unknown) {
+export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiErrorResponse>(error)) {
     const data = error.response?.data;
 
     const message =
       toErrorText(data?.message) ||
+      toErrorText(data?.error) ||
       toErrorText(data?.errors) ||
       toErrorText(data?.issues) ||
-      toErrorText(data?.details) ||
-      toErrorText(data?.error);
+      toErrorText(data?.details);
 
-    if (message) {
-      return message;
+    if (message) return message;
+
+    if (error.response) {
+      return `Request failed with status ${error.response.status}`;
     }
 
-    if (error.response?.status) {
-      return `Request failed with status ${error.response.status}.`;
-    }
-  }
-
-  if (error instanceof Error && error.message) {
+    if (error.message) return error.message;
+  } else if (error instanceof Error && error.message) {
     return error.message;
   }
 
-  return 'Something went wrong. Please try again.';
+  return 'Something went wrong, please try again';
 }

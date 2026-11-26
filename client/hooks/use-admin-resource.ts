@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+
+import { ApiResponse, FetchParams, PaginationMeta } from '@/types';
 
 import api from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/get-api-error-message';
 
-import { ApiResponse, FetchParams, PaginationMeta } from '@/types';
+import { toast } from '@/components/ui/toast';
 
 type UseAdminResourceOptions = {
   endpoint: string;
@@ -82,7 +83,12 @@ export function useAdminResource<T>({
         setItems([]);
         setPagination(defaultPagination);
         setMessage(errorMessage);
-        toast.error(errorMessage);
+
+        toast.add({
+          type: 'error',
+          title: 'Failed to load data',
+          description: errorMessage,
+        });
       } finally {
         if (isActive) {
           setIsLoading(false);
@@ -106,7 +112,7 @@ export function useAdminResource<T>({
     setParams((prev) => ({
       ...prev,
       ...updates,
-      page: options.resetPage ? 1 : (updates.page ?? prev.page),
+      page: updates.page ?? (options.resetPage ? 1 : prev.page),
     }));
   };
 
@@ -131,7 +137,11 @@ export function useAdminResource<T>({
       setItems([]);
       setPagination(defaultPagination);
       setMessage(errorMessage);
-      toast.error(errorMessage);
+      toast.add({
+        type: 'error',
+        title: 'Failed to refresh data',
+        description: errorMessage,
+      });
     } finally {
       setIsLoading(false);
     }
@@ -145,7 +155,9 @@ export function useAdminResource<T>({
       await api.post(endpoint, payload);
       await refresh();
 
-      toast.success(`${label} created`, {
+      toast.add({
+        type: 'success',
+        title: `${label} created`,
         description: `${label} has been created successfully.`,
       });
     } catch (error) {
@@ -153,7 +165,9 @@ export function useAdminResource<T>({
 
       setMessage(errorMessage);
 
-      toast.error(`Failed to create ${label}`, {
+      toast.add({
+        type: 'error',
+        title: `Failed to create ${label}`,
         description: errorMessage,
       });
 
@@ -171,7 +185,9 @@ export function useAdminResource<T>({
       await api.patch(`${endpoint}/${id}`, payload);
       await refresh();
 
-      toast.success(`${label} updated`, {
+      toast.add({
+        type: 'success',
+        title: `${label} updated`,
         description: `${label} has been updated successfully.`,
       });
     } catch (error) {
@@ -179,7 +195,9 @@ export function useAdminResource<T>({
 
       setMessage(errorMessage);
 
-      toast.error(`Failed to update ${label}`, {
+      toast.add({
+        type: 'error',
+        title: `Failed to update ${label}`,
         description: errorMessage,
       });
 
@@ -197,7 +215,9 @@ export function useAdminResource<T>({
       await api.delete(`${endpoint}/${id}`);
       await refresh();
 
-      toast.success(`${label} deleted`, {
+      toast.add({
+        type: 'success',
+        title: `${label} deleted`,
         description: `${label} has been deleted successfully.`,
       });
     } catch (error) {
@@ -205,7 +225,9 @@ export function useAdminResource<T>({
 
       setMessage(errorMessage);
 
-      toast.error(`Failed to delete ${label}`, {
+      toast.add({
+        type: 'error',
+        title: `Failed to delete ${label}`,
         description: errorMessage,
       });
 

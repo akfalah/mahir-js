@@ -1,5 +1,0 @@
-import ProfileClient from '@/components/shared/ProfileClient';
-
-export default function ProfilePage() {
-  return <ProfileClient />;
-}

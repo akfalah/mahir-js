@@ -30,11 +30,9 @@ export const useAuthStore = create<AuthStore>((set) => ({
   isLoading: false,
   isInitialized: false,
   hasHydrated: false,
-
   setUser: (user) => {
     set({ user });
   },
-
   fetchUser: async () => {
     const token = Cookies.get('token');
 
@@ -78,7 +76,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
       set({ isLoading: false });
     }
   },
-
   signIn: async (payload) => {
     set({ isLoading: true });
 
@@ -103,7 +100,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
       set({ isLoading: false });
     }
   },
-
   signUp: async (payload) => {
     set({ isLoading: true });
 
@@ -113,7 +109,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
       set({ isLoading: false });
     }
   },
-
   signOut: async () => {
     Cookies.remove('token');
     Cookies.remove('role');

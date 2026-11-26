@@ -1,5 +1,7 @@
-import { PublicNavbar } from '@/components/shared/public-navbar';
+import React from 'react';
+
 import { PublicFooter } from '@/components/shared/public-footer';
+import { PublicNavbar } from '@/components/shared/public-navbar';
 
 export default function PublicLayout({
   children,
@@ -7,14 +9,12 @@ export default function PublicLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className='min-h-screen flex flex-col bg-neutral-50'>
+    <>
       <PublicNavbar />
 
-      <main className='flex-1'>
-        {children}
-      </main>
+      <main className='flex-1 bg-neutral-50'>{children}</main>
 
       <PublicFooter />
-    </div>
+    </>
   );
 }

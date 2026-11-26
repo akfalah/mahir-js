@@ -1,5 +1,12 @@
 import Link from 'next/link';
 
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+
+import { LandingpageActions } from './components/landingpage-actions';
+
 import {
   ArrowRight,
   BookOpen,
@@ -7,12 +14,6 @@ import {
   Code2,
   Sparkles,
 } from 'lucide-react';
-
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-
-import { PublicLandingActions } from '@/components/shared/public-landing-actions';
 
 const learningSteps = [
   {
@@ -41,11 +42,11 @@ const ctaHighlights = [
   'Clear test feedback',
 ];
 
-export default function LandingPage() {
+export default function Page() {
   return (
-    <div>
-      <section className='relative isolate overflow-hidden bg-background'>
-        <div className='absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top_left,var(--primary),transparent_32%)] opacity-20' />
+    <>
+      <section className='relative isolate bg-background overflow-hidden'>
+        <div className='absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top_left,var(--primary),transparent_40%)] opacity-20' />
 
         <div className='container mx-auto py-20 md:py-28 px-4 lg:px-16'>
           <div className='mx-auto max-w-4xl flex flex-col items-center gap-y-8 text-center'>
@@ -59,20 +60,22 @@ export default function LandingPage() {
               feedback.
             </p>
 
-            <PublicLandingActions />
+            <LandingpageActions />
           </div>
         </div>
       </section>
 
-      <section className='container mx-auto py-14 md:py-16 px-4 lg:px-16 flex flex-col gap-y-8 border-y'>
+      <Separator />
+
+      <section className='container mx-auto py-14 md:py-16 px-4 lg:px-16 flex flex-col gap-y-8'>
         <div className='mx-auto max-w-2xl flex flex-col items-center gap-y-4 text-center'>
           <Badge variant={'outline'}>How it works</Badge>
 
-          <h2 className='text-3xl font-bold tracking-tight'>
-            A simple learning flow for beginners.
+          <h2 className='text-2xl md:text-3xl font-bold tracking-tight'>
+            A Simple Learning Flow For Beginners
           </h2>
 
-          <p className='text-muted-foreground'>
+          <p className='text-xs md:text-sm text-muted-foreground'>
             You do not need to guess what to do next. Each step guides you from
             reading, practicing, testing, and improving.
           </p>
@@ -84,15 +87,15 @@ export default function LandingPage() {
 
             return (
               <Card key={step.title}>
-                <CardContent className='p-6 flex flex-col gap-y-4'>
-                  <div className='size-12 flex items-center justify-center bg-primary/10 text-primary rounded-2xl'>
-                    <Icon className='size-6' />
+                <CardContent className='px-4 flex flex-row md:flex-col gap-4'>
+                  <div className='shrink-0 size-10 md:size-12 flex items-center justify-center bg-blue-100 rounded-lg'>
+                    <Icon className='size-4 md:size-6 text-blue-500' />
                   </div>
 
-                  <div className='space-y-2'>
-                    <h3 className='text-lg font-bold'>{step.title}</h3>
+                  <div className='flex flex-col gap-y-2'>
+                    <h3 className='md:text-lg font-bold'>{step.title}</h3>
 
-                    <p className='text-sm leading-relaxed text-muted-foreground'>
+                    <p className='text-xs md:text-sm leading-relaxed text-muted-foreground'>
                       {step.description}
                     </p>
                   </div>
@@ -103,42 +106,50 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <Separator />
+
       <section className='container mx-auto py-14 md:py-16 px-4 lg:px-16'>
-        <div className='mx-auto max-w-3xl p-8 md:p-10 flex flex-col items-center gap-y-6 bg-card/70 text-center border rounded-3xl shadow-sm'>
-          <div className='size-12 mx-auto flex items-center justify-center bg-primary/10 text-primary rounded-2xl'>
-            <Sparkles className='size-6' />
-          </div>
+        <Card className='mx-auto max-w-3xl p-8 md:p-10 flex flex-col items-center gap-y-6'>
+          <CardHeader className='w-full flex flex-col items-center gap-y-4'>
+            <div className='size-10 md:size-12 flex items-center justify-center bg-blue-100 rounded-lg'>
+              <Sparkles className='size-4 md:size-6 text-blue-500' />
+            </div>
 
-          <div className='flex flex-col items-center gap-y-3'>
-            <h2 className='text-3xl font-bold tracking-tight'>
-              Ready to start your JavaScript journey?
-            </h2>
+            <div className='flex flex-col items-center gap-y-2 text-center'>
+              <h2 className='text-2xl md:text-3xl font-bold tracking-tight'>
+                Ready to start your JavaScript journey?
+              </h2>
 
-            <p className='max-w-2xl text-muted-foreground'>
-              Explore the concepts, read the first material, and practice with
-              test cases directly in your browser.
-            </p>
-          </div>
+              <p className='max-w-2xl text-xs md:text-sm text-muted-foreground'>
+                Explore the concepts, read the first material, and practice with
+                test cases directly in your browser.
+              </p>
+            </div>
+          </CardHeader>
 
-          <div className='flex flex-wrap justify-center gap-2'>
-            {ctaHighlights.map((highlight) => (
-              <Badge
-                key={highlight}
-                variant='secondary'
-              >
-                {highlight}
-              </Badge>
-            ))}
-          </div>
+          <CardContent className='w-full flex flex-col items-center gap-y-4'>
+            <div className='flex flex-wrap justify-center gap-2'>
+              {ctaHighlights.map((highlight) => (
+                <Badge
+                  key={highlight}
+                  variant={'outline'}
+                >
+                  {highlight}
+                </Badge>
+              ))}
+            </div>
 
-          <Button asChild>
-            <Link href={'/modules'}>
+            <Button
+              variant={'tertiary'}
+              nativeButton={false}
+              render={<Link href={'/modules'} />}
+            >
               Explore Curriculum
               <ArrowRight className='size-4' />
-            </Link>
-          </Button>
-        </div>
+            </Button>
+          </CardContent>
+        </Card>
       </section>
-    </div>
+    </>
   );
 }

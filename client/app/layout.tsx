@@ -1,42 +1,29 @@
 import type { Metadata } from 'next';
-import { Geist } from 'next/font/google';
+import { Inter } from 'next/font/google';
 
 import './globals.css';
 
-import { AuthProvider } from '@/providers/auth-provider';
+import { Toaster } from '@/components/ui/toast';
 
-// import { Toaster } from '@/components/ui/sonner';
+import { AuthProvider } from '@/components/providers/auth-provider';
 
-const geist = Geist({ subsets: ['latin'] });
+const inter = Inter({ subsets: ['latin'], display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'MahirJS',
   description: 'Learning Platform for Basic JavaScript',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang='en'>
-      <body className={geist.className}>
+    <html
+      lang='en'
+      className={`${inter.className} antialiased`}
+    >
+      <body className='flex flex-col'>
         <AuthProvider>{children}</AuthProvider>
 
-        {/* <Toaster
-          theme='light'
-          richColors
-          closeButton
-          position='top-right'
-          toastOptions={{
-            classNames: {
-              toast: 'max-w-md rounded-2xl',
-              title: 'text-sm font-semibold',
-              description: 'text-sm',
-            },
-          }}
-        /> */}
+        <Toaster />
       </body>
     </html>
   );

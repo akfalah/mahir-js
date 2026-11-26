@@ -1,6 +1,6 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "radix-nova",
+  "style": "base-nova",
   "rsc": true,
   "tsx": true,
   "tailwind": {
@@ -14,8 +14,8 @@
   "rtl": false,
   "aliases": {
     "components": "@/components",
-    "shared": "@/components/shared",
     "ui": "@/components/ui",
+    "shared": "@/components/shared",
     "utils": "@/lib/utils",
     "lib": "@/lib",
     "hooks": "@/hooks"

@@ -1,27 +1,3 @@
-// ===== Auth =====
-export type Role = 'ADMIN' | 'STUDENT';
-
-export type SignUpPayload = {
-  email: string;
-  name: string;
-  password: string;
-};
-
-export type SignInPayload = {
-  email: string;
-  password: string;
-};
-
-export type User = {
-  id: number;
-  email: string;
-  name: string;
-  role: Role;
-  imageUrl: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
 // ===== API Response =====
 export type FetchParams = Record<
   string,
@@ -41,10 +17,31 @@ export type ApiResponse<T> = {
   pagination?: PaginationMeta;
 };
 
+// ===== Auth =====
+export type Role = 'ADMIN' | 'STUDENT';
+
+export type SignUpPayload = {
+  email: string;
+  name: string;
+  password: string;
+};
+
+export type SignInPayload = {
+  email: string;
+  password: string;
+};
+
+export type User = {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+  imageUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 // ===== Shared Relation Types =====
-// A flat parent reference — what /modules/:slug, /materials/:slug and
-// /exercises/:slug embed on their child rows. No nesting: a Material's
-// `module` ref doesn't itself carry a `materials` list, etc.
 export type EntityRef = {
   id: number;
   slug: string;
@@ -66,8 +63,6 @@ export type Module = {
   // /modules list endpoint.
   materials?: MaterialSummary[];
 };
-
-export type ModuleDetail = Module & { materials: MaterialSummary[] };
 
 // ===== Material =====
 export type MaterialSummary = {
@@ -96,11 +91,6 @@ export type Material = {
   module?: EntityRef;
   // Present on GET /materials/:slug (MaterialDetailResponse).
   exercises?: ExerciseSummary[];
-};
-
-export type MaterialDetail = Material & {
-  module: EntityRef;
-  exercises: ExerciseSummary[];
 };
 
 // ===== Exercise =====
@@ -139,16 +129,13 @@ export type Exercise = {
   testCases?: TestCaseSummary[];
 };
 
-export type ExerciseDetailFull = Exercise & {
-  material: EntityRef;
-  testCases: TestCaseSummary[];
-};
-
 // ===== Test Case =====
 export type TestCaseSummary = {
   id: number;
   exerciseId: number;
   description: string;
+  input: Record<string, unknown>;
+  expected: Record<string, unknown>;
   order: number;
   isPublished?: boolean;
 };
@@ -191,12 +178,23 @@ export type Submission = {
   updatedAt: string;
   exercise?: EntityRef;
   user?: SubmissionUser;
+  testResults?: TestResult[];
+};
+
+export type PassedSubmission = {
+  code: string;
+  testResults: TestResult[];
+};
+
+export type Outcome = {
+  source: 'run' | 'submit' | 'passed';
+  status: SubmissionStatus;
+  errorMessage: string | null;
+  testResults: CheckpointResult[];
 };
 
 // ===== Test Result =====
-export type TestResultStatus = 'PASSED' | 'FAILED' | 'ERROR';
-
-export type DisplayedTestStatus = TestResultStatus | 'PENDING';
+export type TestResultStatus = 'PENDING' | 'PASSED' | 'FAILED' | 'ERROR';
 
 export type TestResult = {
   id: number;
@@ -209,9 +207,30 @@ export type TestResult = {
   failureMessage: string | null;
 };
 
-export type SubmissionDetail = Submission & {
-  testResults: TestResult[];
+export type RunTestResult = {
+  testCaseId: number;
+  description: string;
+  status: TestResultStatus;
+  expected: string;
+  received: string | null;
+  failureMessage: string | null;
 };
+
+export type RunResult = {
+  status: SubmissionStatus;
+  errorMessage: string | null;
+  testResults: RunTestResult[];
+};
+
+export type CheckpointResult = Pick<
+  TestResult,
+  | 'testCaseId'
+  | 'description'
+  | 'status'
+  | 'expected'
+  | 'received'
+  | 'failureMessage'
+>;
 
 // ===== Progress =====
 type Count = { completed: number; total: number };
@@ -258,4 +277,4 @@ export type LearningStreak = {
 };
 
 // ===== Card Status =====
-export type CardStatus = 'completed' | 'in-progress' | 'locked'
+export type LearningCardStatus = 'completed' | 'in-progress' | 'locked';

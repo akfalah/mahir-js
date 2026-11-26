@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const authRoutes = ['/sign-in', '/sign-up'];
 const adminRoutes = ['/admin'];
-const studentRoutes = ['/learn'];
-const protectedRoutes = ['/learn', '/profile', '/admin'];
+const studentRoutes = ['/modules'];
+const protectedRoutes = ['/profile', '/admin'];
 
 function getRedirectPath(role?: string) {
   if (role === 'ADMIN') return '/admin';
-  if (role === 'STUDENT') return '/learn';
+  if (role === 'STUDENT') return '/modules';
 
   return '/';
 }
@@ -37,7 +37,7 @@ export function proxy(request: NextRequest) {
   }
 
   if (isAdminRoute && role !== 'ADMIN') {
-    return NextResponse.redirect(new URL('/learn', request.url));
+    return NextResponse.redirect(new URL('/profile', request.url));
   }
 
   if (isStudentRoute && role !== 'STUDENT') {

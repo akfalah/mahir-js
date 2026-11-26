@@ -1,4 +1,4 @@
-import { SyntaxRules } from '@/types';
+import { SyntaxRules } from "@/types";
 
 export const AST_NODE = {
   // Conditional
@@ -124,7 +124,7 @@ export const SYNTAX_RULE_PRESETS: SyntaxRulePreset[] = [
     label: 'No syntax restriction',
     value: 'NO_RESTRICTION',
     description:
-      'Students can use any basic JavaScript syntax, but import/export syntax is still forbidden.',
+      'Students can use any basic JavaScript syntax, but import/export syntax is still forbidden',
     rules: createRules(),
   },
   {
