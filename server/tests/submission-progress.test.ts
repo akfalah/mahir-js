@@ -10,10 +10,10 @@ jest.mock('../src/queues/submission.queue', () => ({
 
 import supertest from 'supertest';
 
-import { Role, SubmissionStatus, TestResultStatus } from '../generated/prisma/enums';
+import { Role, SubmissionStatus } from '../generated/prisma/enums';
 
 import { server } from '../src/applications/server';
-import { prisma } from '../src/applications/database';
+import { db } from '../src/applications/database';
 import { submissionQueue } from '../src/queues/submission.queue';
 import { ProgressService } from '../src/services/progress.service';
 
@@ -49,9 +49,21 @@ describe('submission, AGS API, and progress endpoints', () => {
 
   beforeAll(async () => {
     await cleanupTestData(prefix);
-    const admin = await createUserFixture({ prefix, label: 'admin', role: Role.ADMIN });
-    const student = await createUserFixture({ prefix, label: 'student', role: Role.STUDENT });
-    const otherStudent = await createUserFixture({ prefix, label: 'other-student', role: Role.STUDENT });
+    const admin = await createUserFixture({
+      prefix,
+      label: 'admin',
+      role: Role.ADMIN,
+    });
+    const student = await createUserFixture({
+      prefix,
+      label: 'student',
+      role: Role.STUDENT,
+    });
+    const otherStudent = await createUserFixture({
+      prefix,
+      label: 'other-student',
+      role: Role.STUDENT,
+    });
     const learningPath = await createLearningPathFixture(prefix);
 
     const draftExercise = await createExerciseFixture({
@@ -119,7 +131,11 @@ describe('submission, AGS API, and progress endpoints', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.status).toBe('PASSED');
       expect(res.body.data.testResults).toHaveLength(2);
-      expect(res.body.data.testResults.every((result: any) => result.status === 'PASSED')).toBe(true);
+      expect(
+        res.body.data.testResults.every(
+          (result: any) => result.status === 'PASSED',
+        ),
+      ).toBe(true);
       expect(res.body.data.testResults[0]).toMatchObject({
         expected: 'true',
         received: 'true',
@@ -137,12 +153,18 @@ describe('submission, AGS API, and progress endpoints', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.status).toBe('FAILED');
-      expect(res.body.data.testResults.some((result: any) => result.status === 'FAILED')).toBe(true);
+      expect(
+        res.body.data.testResults.some(
+          (result: any) => result.status === 'FAILED',
+        ),
+      ).toBe(true);
       expect(res.body.data.testResults[0]).toMatchObject({
         expected: 'true',
         received: 'false',
       });
-      expect(res.body.data.testResults[0].failureMessage).not.toContain('node_modules');
+      expect(res.body.data.testResults[0].failureMessage).not.toContain(
+        'node_modules',
+      );
     });
 
     it('returns ERROR for syntax error or syntax rule violation', async () => {
@@ -154,8 +176,16 @@ describe('submission, AGS API, and progress endpoints', () => {
           code: 'if (age >= 18) { return true; ',
         });
 
-      const ruleViolationModule = await createModuleFixture({ prefix, label: 'rule-parent', order: nextOrder() });
-      const ruleViolationMaterial = await createMaterialFixture({ prefix, moduleId: ruleViolationModule.id, label: 'rule-material' });
+      const ruleViolationModule = await createModuleFixture({
+        prefix,
+        label: 'rule-parent',
+        order: nextOrder(),
+      });
+      const ruleViolationMaterial = await createMaterialFixture({
+        prefix,
+        moduleId: ruleViolationModule.id,
+        label: 'rule-material',
+      });
       const ruleViolationExercise = await createExerciseFixture({
         prefix,
         materialId: ruleViolationMaterial.id,
@@ -177,7 +207,9 @@ describe('submission, AGS API, and progress endpoints', () => {
       expect(syntaxError.body.data.status).toBe('ERROR');
       expect(ruleViolation.status).toBe(200);
       expect(ruleViolation.body.data.status).toBe('ERROR');
-      expect(ruleViolation.body.data.testResults[0].failureMessage).toContain('You must use');
+      expect(ruleViolation.body.data.testResults[0].failureMessage).toContain(
+        'You must use',
+      );
     });
 
     it('does not allow students to run unpublished exercises', async () => {
@@ -200,12 +232,17 @@ describe('submission, AGS API, and progress endpoints', () => {
       const res = await api
         .post('/api/submissions')
         .set(authHeader(studentToken))
-        .send({ exerciseId, code: 'if (age >= 18) { return true; } return false;' });
+        .send({
+          exerciseId,
+          code: 'if (age >= 18) { return true; } return false;',
+        });
       const admin = await api
         .post('/api/submissions')
         .set(authHeader(adminToken))
         .send({ exerciseId, code: 'return true;' });
-      const guest = await api.post('/api/submissions').send({ exerciseId, code: 'return true;' });
+      const guest = await api
+        .post('/api/submissions')
+        .send({ exerciseId, code: 'return true;' });
       const invalid = await api
         .post('/api/submissions')
         .set(authHeader(studentToken))
@@ -213,7 +250,9 @@ describe('submission, AGS API, and progress endpoints', () => {
 
       expect(res.status).toBe(201);
       expect(res.body.data.status).toBe('PENDING');
-      expect(submissionQueue.add).toHaveBeenCalledWith('execute', { submissionId: res.body.data.id });
+      expect(submissionQueue.add).toHaveBeenCalledWith('execute', {
+        submissionId: res.body.data.id,
+      });
       expect(admin.status).toBe(403);
       expect(guest.status).toBe(401);
       expect(invalid.status).toBe(400);
@@ -231,19 +270,42 @@ describe('submission, AGS API, and progress endpoints', () => {
 
   describe('GET /api/submissions and /api/submissions/:id', () => {
     it('shows only student own submissions, while admin can filter by userId/status/exerciseId', async () => {
-      await createSubmissionFixture({ userId: studentId, exerciseId, status: SubmissionStatus.FAILED, code: 'return false;' });
+      await createSubmissionFixture({
+        userId: studentId,
+        exerciseId,
+        status: SubmissionStatus.FAILED,
+        code: 'return false;',
+      });
 
-      const studentList = await api.get('/api/submissions').set(authHeader(studentToken));
-      const adminFilteredByUser = await api.get(`/api/submissions?userId=${otherStudentId}`).set(authHeader(adminToken));
-      const adminFilteredByStatus = await api.get('/api/submissions?status=PASSED').set(authHeader(adminToken));
-      const adminFilteredByExercise = await api.get(`/api/submissions?exerciseId=${exerciseId}`).set(authHeader(adminToken));
-      const invalidStatus = await api.get('/api/submissions?status=DONE').set(authHeader(adminToken));
+      const studentList = await api
+        .get('/api/submissions')
+        .set(authHeader(studentToken));
+      const adminFilteredByUser = await api
+        .get(`/api/submissions?userId=${otherStudentId}`)
+        .set(authHeader(adminToken));
+      const adminFilteredByStatus = await api
+        .get('/api/submissions?status=PASSED')
+        .set(authHeader(adminToken));
+      const adminFilteredByExercise = await api
+        .get(`/api/submissions?exerciseId=${exerciseId}`)
+        .set(authHeader(adminToken));
+      const invalidStatus = await api
+        .get('/api/submissions?status=DONE')
+        .set(authHeader(adminToken));
       const unauthorized = await api.get('/api/submissions');
 
       expect(studentList.status).toBe(200);
-      expect(studentList.body.data.every((submission: any) => submission.userId === studentId)).toBe(true);
+      expect(
+        studentList.body.data.every(
+          (submission: any) => submission.userId === studentId,
+        ),
+      ).toBe(true);
       expect(adminFilteredByUser.status).toBe(200);
-      expect(adminFilteredByUser.body.data.every((submission: any) => submission.userId === otherStudentId)).toBe(true);
+      expect(
+        adminFilteredByUser.body.data.every(
+          (submission: any) => submission.userId === otherStudentId,
+        ),
+      ).toBe(true);
       expect(adminFilteredByStatus.status).toBe(200);
       expect(adminFilteredByExercise.status).toBe(200);
       expect(invalidStatus.status).toBe(400);
@@ -251,14 +313,31 @@ describe('submission, AGS API, and progress endpoints', () => {
     });
 
     it('protects submission detail by owner and includes test results', async () => {
-      const ownerSubmission = await createSubmissionFixture({ userId: studentId, exerciseId, status: SubmissionStatus.PASSED });
-      await createTestResultFixture({ submissionId: ownerSubmission.id, testCaseId });
+      const ownerSubmission = await createSubmissionFixture({
+        userId: studentId,
+        exerciseId,
+        status: SubmissionStatus.PASSED,
+      });
+      await createTestResultFixture({
+        submissionId: ownerSubmission.id,
+        testCaseId,
+      });
 
-      const owner = await api.get(`/api/submissions/${ownerSubmission.id}`).set(authHeader(studentToken));
-      const otherStudent = await api.get(`/api/submissions/${ownerSubmission.id}`).set(authHeader(otherStudentToken));
-      const admin = await api.get(`/api/submissions/${ownerSubmission.id}`).set(authHeader(adminToken));
-      const notFound = await api.get('/api/submissions/99999999').set(authHeader(adminToken));
-      const otherStudentOwn = await api.get(`/api/submissions/${otherStudentSubmissionId}`).set(authHeader(otherStudentToken));
+      const owner = await api
+        .get(`/api/submissions/${ownerSubmission.id}`)
+        .set(authHeader(studentToken));
+      const otherStudent = await api
+        .get(`/api/submissions/${ownerSubmission.id}`)
+        .set(authHeader(otherStudentToken));
+      const admin = await api
+        .get(`/api/submissions/${ownerSubmission.id}`)
+        .set(authHeader(adminToken));
+      const notFound = await api
+        .get('/api/submissions/99999999')
+        .set(authHeader(adminToken));
+      const otherStudentOwn = await api
+        .get(`/api/submissions/${otherStudentSubmissionId}`)
+        .set(authHeader(otherStudentToken));
 
       expect(owner.status).toBe(200);
       expect(owner.body.data.testResults).toHaveLength(1);
@@ -281,68 +360,148 @@ describe('submission, AGS API, and progress endpoints', () => {
     });
 
     it('returns existing progress records and supports material/exercise filters', async () => {
-      await prisma.exerciseProgress.upsert({
+      await db.exerciseProgress.upsert({
         where: { userId_exerciseId: { userId: studentId, exerciseId } },
         update: { isCompleted: true, completedAt: new Date() },
-        create: { userId: studentId, exerciseId, isCompleted: true, completedAt: new Date() },
+        create: {
+          userId: studentId,
+          exerciseId,
+          isCompleted: true,
+          completedAt: new Date(),
+        },
       });
 
-      const material = await prisma.material.findFirstOrThrow({ where: { exercises: { some: { id: exerciseId } } } });
-      const module = await prisma.module.findFirstOrThrow({ where: { materials: { some: { id: material.id } } } });
+      const material = await db.material.findFirstOrThrow({
+        where: { exercises: { some: { id: exerciseId } } },
+      });
+      const module = await db.module.findFirstOrThrow({
+        where: { materials: { some: { id: material.id } } },
+      });
 
-      await prisma.materialProgress.upsert({
-        where: { userId_materialId: { userId: studentId, materialId: material.id } },
+      await db.materialProgress.upsert({
+        where: {
+          userId_materialId: { userId: studentId, materialId: material.id },
+        },
         update: {},
         create: { userId: studentId, materialId: material.id },
       });
-      await prisma.moduleProgress.upsert({
+      await db.moduleProgress.upsert({
         where: { userId_moduleId: { userId: studentId, moduleId: module.id } },
         update: {},
         create: { userId: studentId, moduleId: module.id },
       });
 
-      const modules = await api.get('/api/progress/modules').set(authHeader(studentToken));
-      const materials = await api.get(`/api/progress/materials?moduleId=${module.id}`).set(authHeader(studentToken));
-      const exercises = await api.get(`/api/progress/exercises?materialId=${material.id}`).set(authHeader(studentToken));
+      const modules = await api
+        .get('/api/progress/modules')
+        .set(authHeader(studentToken));
+      const materials = await api
+        .get(`/api/progress/materials?moduleId=${module.id}`)
+        .set(authHeader(studentToken));
+      const exercises = await api
+        .get(`/api/progress/exercises?materialId=${material.id}`)
+        .set(authHeader(studentToken));
 
       expect(modules.status).toBe(200);
       expect(materials.status).toBe(200);
       expect(exercises.status).toBe(200);
-      expect(exercises.body.data.some((progress: any) => progress.exerciseId === exerciseId)).toBe(true);
+      expect(
+        exercises.body.data.some(
+          (progress: any) => progress.exerciseId === exerciseId,
+        ),
+      ).toBe(true);
     });
 
     it('marks exercise, material, and module progress through the learning path', async () => {
-      const module = await createModuleFixture({ prefix, label: 'progress-module', order: nextOrder() });
-      const materialOne = await createMaterialFixture({ prefix, moduleId: module.id, label: 'progress-material-one', order: 1 });
-      const materialTwo = await createMaterialFixture({ prefix, moduleId: module.id, label: 'progress-material-two', order: 2 });
-      const firstExercise = await createExerciseFixture({ prefix, materialId: materialOne.id, label: 'progress-exercise-one', order: 1 });
-      const secondExercise = await createExerciseFixture({ prefix, materialId: materialOne.id, label: 'progress-exercise-two', order: 2 });
-      const thirdExercise = await createExerciseFixture({ prefix, materialId: materialTwo.id, label: 'progress-exercise-three', order: 1 });
+      const module = await createModuleFixture({
+        prefix,
+        label: 'progress-module',
+        order: nextOrder(),
+      });
+      const materialOne = await createMaterialFixture({
+        prefix,
+        moduleId: module.id,
+        label: 'progress-material-one',
+        order: 1,
+      });
+      const materialTwo = await createMaterialFixture({
+        prefix,
+        moduleId: module.id,
+        label: 'progress-material-two',
+        order: 2,
+      });
+      const firstExercise = await createExerciseFixture({
+        prefix,
+        materialId: materialOne.id,
+        label: 'progress-exercise-one',
+        order: 1,
+      });
+      const secondExercise = await createExerciseFixture({
+        prefix,
+        materialId: materialOne.id,
+        label: 'progress-exercise-two',
+        order: 2,
+      });
+      const thirdExercise = await createExerciseFixture({
+        prefix,
+        materialId: materialTwo.id,
+        label: 'progress-exercise-three',
+        order: 1,
+      });
 
-      await ProgressService.updateOnSubmissionPassed(studentId, firstExercise.id);
-      const firstExerciseProgress = await prisma.exerciseProgress.findUnique({
-        where: { userId_exerciseId: { userId: studentId, exerciseId: firstExercise.id } },
+      await ProgressService.updateOnSubmissionPassed(
+        studentId,
+        firstExercise.id,
+      );
+      const firstExerciseProgress = await db.exerciseProgress.findUnique({
+        where: {
+          userId_exerciseId: {
+            userId: studentId,
+            exerciseId: firstExercise.id,
+          },
+        },
       });
-      const nextExerciseProgress = await prisma.exerciseProgress.findUnique({
-        where: { userId_exerciseId: { userId: studentId, exerciseId: secondExercise.id } },
+      const nextExerciseProgress = await db.exerciseProgress.findUnique({
+        where: {
+          userId_exerciseId: {
+            userId: studentId,
+            exerciseId: secondExercise.id,
+          },
+        },
       });
-      const materialAfterFirst = await prisma.materialProgress.findUnique({
-        where: { userId_materialId: { userId: studentId, materialId: materialOne.id } },
+      const materialAfterFirst = await db.materialProgress.findUnique({
+        where: {
+          userId_materialId: { userId: studentId, materialId: materialOne.id },
+        },
       });
 
-      await ProgressService.updateOnSubmissionPassed(studentId, secondExercise.id);
-      const materialAfterSecond = await prisma.materialProgress.findUnique({
-        where: { userId_materialId: { userId: studentId, materialId: materialOne.id } },
+      await ProgressService.updateOnSubmissionPassed(
+        studentId,
+        secondExercise.id,
+      );
+      const materialAfterSecond = await db.materialProgress.findUnique({
+        where: {
+          userId_materialId: { userId: studentId, materialId: materialOne.id },
+        },
       });
-      const nextMaterialProgress = await prisma.materialProgress.findUnique({
-        where: { userId_materialId: { userId: studentId, materialId: materialTwo.id } },
+      const nextMaterialProgress = await db.materialProgress.findUnique({
+        where: {
+          userId_materialId: { userId: studentId, materialId: materialTwo.id },
+        },
       });
-      const firstExerciseNextMaterial = await prisma.exerciseProgress.findUnique({
-        where: { userId_exerciseId: { userId: studentId, exerciseId: thirdExercise.id } },
+      const firstExerciseNextMaterial = await db.exerciseProgress.findUnique({
+        where: {
+          userId_exerciseId: {
+            userId: studentId,
+            exerciseId: thirdExercise.id,
+          },
+        },
       });
 
-      await ProgressService.updateOnSubmissionPassed(studentId, thirdExercise.id);
-      const moduleProgress = await prisma.moduleProgress.findUnique({
+      await ProgressService.updateOnSubmissionPassed(
+        studentId,
+        thirdExercise.id,
+      );
+      const moduleProgress = await db.moduleProgress.findUnique({
         where: { userId_moduleId: { userId: studentId, moduleId: module.id } },
       });
 

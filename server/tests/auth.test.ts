@@ -1,7 +1,7 @@
 import supertest from 'supertest';
 
 import { server } from '../src/applications/server';
-import { prisma } from '../src/applications/database';
+import { db } from '../src/applications/database';
 
 import {
   authHeader,
@@ -48,13 +48,30 @@ describe('auth endpoints', () => {
         password: '12345678',
       });
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(409);
     });
 
     it.each([
-      ['invalid email', { email: 'not-email', name: 'Valid Name', password: '12345678' }],
-      ['short name', { email: uniqueEmail(prefix, 'short-name'), name: 'ab', password: '12345678' }],
-      ['short password', { email: uniqueEmail(prefix, 'short-password'), name: 'Valid Name', password: '123' }],
+      [
+        'invalid email',
+        { email: 'not-email', name: 'Valid Name', password: '12345678' },
+      ],
+      [
+        'short name',
+        {
+          email: uniqueEmail(prefix, 'short-name'),
+          name: 'ab',
+          password: '12345678',
+        },
+      ],
+      [
+        'short password',
+        {
+          email: uniqueEmail(prefix, 'short-password'),
+          name: 'Valid Name',
+          password: '123',
+        },
+      ],
     ])('rejects %s', async (_caseName, payload) => {
       const res = await api.post('/api/auth/sign-up').send(payload);
 
@@ -93,7 +110,9 @@ describe('auth endpoints', () => {
   describe('profile endpoints', () => {
     it('requires authentication', async () => {
       const profile = await api.get('/api/auth/profile');
-      const update = await api.patch('/api/auth/profile').send({ name: 'New Name' });
+      const update = await api
+        .patch('/api/auth/profile')
+        .send({ name: 'New Name' });
       const password = await api.patch('/api/auth/profile/password').send({
         currentPassword: '12345678',
         newPassword: 'new12345678',
@@ -115,9 +134,7 @@ describe('auth endpoints', () => {
     it('returns and updates the current profile', async () => {
       const { token } = await createUserFixture({ prefix, label: 'profile' });
 
-      const profile = await api
-        .get('/api/auth/profile')
-        .set(authHeader(token));
+      const profile = await api.get('/api/auth/profile').set(authHeader(token));
 
       const update = await api
         .patch('/api/auth/profile')
@@ -134,7 +151,10 @@ describe('auth endpoints', () => {
     });
 
     it('rejects duplicate profile email and invalid profile payload', async () => {
-      const { token } = await createUserFixture({ prefix, label: 'profile-duplicate' });
+      const { token } = await createUserFixture({
+        prefix,
+        label: 'profile-duplicate',
+      });
       await createUserFixture({ prefix, label: 'profile-existing' });
 
       const duplicate = await api
@@ -147,12 +167,15 @@ describe('auth endpoints', () => {
         .set(authHeader(token))
         .send({ name: 'ab' });
 
-      expect(duplicate.status).toBe(400);
+      expect(duplicate.status).toBe(409);
       expect(invalid.status).toBe(400);
     });
 
     it('updates password and allows sign in with the new password', async () => {
-      const { token, user } = await createUserFixture({ prefix, label: 'password' });
+      const { token, user } = await createUserFixture({
+        prefix,
+        label: 'password',
+      });
 
       const wrongCurrent = await api
         .patch('/api/auth/profile/password')
@@ -181,14 +204,15 @@ describe('auth endpoints', () => {
     });
 
     it('returns 404 when token references a deleted user', async () => {
-      const { token, user } = await createUserFixture({ prefix, label: 'deleted-profile' });
-      await prisma.user.delete({ where: { id: user.id } });
+      const { token, user } = await createUserFixture({
+        prefix,
+        label: 'deleted-profile',
+      });
+      await db.user.delete({ where: { id: user.id } });
 
-      const res = await api
-        .get('/api/auth/profile')
-        .set(authHeader(token));
+      const res = await api.get('/api/auth/profile').set(authHeader(token));
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(401);
     });
   });
 });

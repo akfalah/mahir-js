@@ -9,6 +9,15 @@ import {
   UpdateMaterialRequest,
 } from '../models/material.model';
 
+const slug = z
+  .string()
+  .trim()
+  .min(3)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    'Use lowercase letters, numbers, and hyphens',
+  );
+
 export class MaterialValidation {
   static readonly GET: ZodType<MaterialPaginationRequest> = z.object({
     ...PaginationValidation.BaseSchema,
@@ -29,22 +38,16 @@ export class MaterialValidation {
       .optional(),
   });
 
-  static readonly CREATE: ZodType<CreateMaterialRequest> = z.object({
-    moduleId: z.number().min(1),
-    slug: z.string().min(3),
-    title: z.string().min(3),
-    description: z.string().min(3),
-    content: z.string().min(3),
-    order: z.number().min(1),
+  static readonly CREATE = z.object({
+    moduleId: z.number().int().min(1),
+    slug: slug,
+    title: z.string().trim().min(3),
+    description: z.string().trim().min(3),
+    content: z.string().trim().min(3),
+    order: z.number().int().min(1),
     isPublished: z.boolean().optional(),
-  });
+  }) satisfies ZodType<CreateMaterialRequest>;
 
-  static readonly UPDATE: ZodType<UpdateMaterialRequest> = z.object({
-    slug: z.string().min(3).optional(),
-    title: z.string().min(3).optional(),
-    description: z.string().min(3).optional(),
-    content: z.string().min(3).optional(),
-    order: z.number().min(1).optional(),
-    isPublished: z.boolean().optional(),
-  });
+  static readonly UPDATE: ZodType<UpdateMaterialRequest> =
+    MaterialValidation.CREATE.partial();
 }

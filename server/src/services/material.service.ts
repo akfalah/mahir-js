@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma/client';
 import { Role } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
@@ -26,6 +26,8 @@ import {
   getPlainTextFromHtml,
   sanitizeMaterialContent,
 } from '../utils/sanitize-material-content';
+
+import { throwIfDuplicate } from '../utils/prisma-errors';
 
 import { LearningPathService } from './learning-path.service';
 
@@ -62,7 +64,7 @@ export class MaterialService {
     const skip = (data.page - 1) * data.limit;
 
     const [materials, total] = await Promise.all([
-      prisma.material.findMany({
+      db.material.findMany({
         where,
         include: {
           module: {
@@ -76,14 +78,14 @@ export class MaterialService {
             data.orderBy,
         },
       }),
-      prisma.material.count({ where }),
+      db.material.count({ where }),
     ]);
 
     return {
       data: materials.map((material) =>
         isAdmin
           ? toMaterialResponse(material, toModuleRefResponse(material.module))
-          : toMaterialSummaryResponse(material, false),
+          : toMaterialSummaryResponse(material),
       ),
       pagination: {
         page: data.page,
@@ -100,11 +102,11 @@ export class MaterialService {
   ): Promise<MaterialDetailResponse> {
     const isAdmin = user?.role === Role.ADMIN;
 
-    const material = await prisma.material.findUnique({
+    const material = await db.material.findUnique({
       where: { slug, ...(!isAdmin && { isPublished: true }) },
       include: {
         module: {
-          select: { id: true, slug: true, title: true, order: true },
+          select: { id: true, slug: true, title: true, order: true, isPublished: true },
         },
         exercises: {
           where: { ...(!isAdmin && { isPublished: true }) },
@@ -126,7 +128,7 @@ export class MaterialService {
 
     await LearningPathService.assertMaterialUnlocked(material, user);
 
-    return toMaterialDetailResponse(material, isAdmin);
+    return toMaterialDetailResponse(material);
   }
 
   static async createMaterial(
@@ -134,7 +136,7 @@ export class MaterialService {
   ): Promise<MaterialResponse> {
     const data = Validation.validate(MaterialValidation.CREATE, request);
 
-    const module = await prisma.module.findUnique({
+    const module = await db.module.findUnique({
       where: { id: data.moduleId },
     });
 
@@ -148,29 +150,13 @@ export class MaterialService {
     }
 
     try {
-      const material = await prisma.material.create({
+      const material = await db.material.create({
         data: { ...data, content: cleanContent },
       });
 
       return toMaterialResponse(material);
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        const target = e.meta?.target as string[] | undefined;
-
-        if (target?.includes('slug')) {
-          throw new ResponseError(400, 'Slug already exists');
-        }
-
-        if (target?.includes('order')) {
-          throw new ResponseError(
-            400,
-            'Order already exists within this module',
-          );
-        }
-      }
+      throwIfDuplicate(e);
 
       throw e;
     }
@@ -196,31 +182,20 @@ export class MaterialService {
     }
 
     try {
-      const material = await prisma.material.update({
+      const material = await db.material.update({
         where: { id },
         data: { ...data, content: cleanContent },
       });
 
       return toMaterialResponse(material);
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === 'P2025')
-          throw new ResponseError(404, 'Material not found');
+      throwIfDuplicate(e);
 
-        if (e.code === 'P2002') {
-          const target = e.meta?.target as string[] | undefined;
-
-          if (target?.includes('slug')) {
-            throw new ResponseError(400, 'Slug already exists');
-          }
-
-          if (target?.includes('order')) {
-            throw new ResponseError(
-              400,
-              'Order already exists within this module',
-            );
-          }
-        }
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2025'
+      ) {
+        throw new ResponseError(404, 'Material not found');
       }
 
       throw e;
@@ -229,7 +204,7 @@ export class MaterialService {
 
   static async deleteMaterial(id: number): Promise<void> {
     try {
-      await prisma.material.delete({ where: { id } });
+      await db.material.delete({ where: { id } });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&

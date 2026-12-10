@@ -5,7 +5,7 @@ import {
   TestResultStatus,
 } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
@@ -28,6 +28,10 @@ import { SubmissionValidation } from '../validations/submission.validation';
 
 import { gradeSubmissionCode } from '../utils/grade-exercise';
 import { normalizeCodeForCompare } from '../utils/normalize-code-for-compare';
+import {
+  toStudentErrorMessage,
+  toStudentFailureMessage,
+} from '../utils/student-message';
 
 import { submissionQueue } from '../queues/submission.queue';
 
@@ -61,7 +65,7 @@ export class SubmissionService {
     const skip = (data.page - 1) * data.limit;
 
     const [submissions, total] = await Promise.all([
-      prisma.submission.findMany({
+      db.submission.findMany({
         where,
         include: {
           exercise: {
@@ -87,7 +91,7 @@ export class SubmissionService {
             data.orderBy,
         },
       }),
-      prisma.submission.count({ where }),
+      db.submission.count({ where }),
     ]);
 
     return {
@@ -113,7 +117,7 @@ export class SubmissionService {
   ): Promise<SubmissionDetailResponse> {
     const isAdmin = user.role === Role.ADMIN;
 
-    const submission = await prisma.submission.findUnique({
+    const submission = await db.submission.findUnique({
       where: { id },
       include: {
         exercise: {
@@ -146,7 +150,7 @@ export class SubmissionService {
   ): Promise<RunSubmissionResponse> {
     const data = Validation.validate(SubmissionValidation.CREATE, request);
 
-    const exercise = await prisma.exercise.findUnique({
+    const exercise = await db.exercise.findUnique({
       where: { id: data.exerciseId },
       include: {
         material: { include: { module: true } },
@@ -188,13 +192,16 @@ export class SubmissionService {
           status: result.status,
           expected: result.expected,
           received: result.received,
-          failureMessage: result.failureMessage,
+          failureMessage: toStudentFailureMessage(
+            result.status,
+            result.failureMessage,
+          ),
         })),
       };
     } catch (e) {
       return {
         status: SubmissionStatus.ERROR,
-        errorMessage: e instanceof Error ? e.message : 'Unknown error',
+        errorMessage: toStudentErrorMessage(e),
         testResults: exercise.testCases.map((testCase) => ({
           testCaseId: testCase.id,
           description: testCase.description,
@@ -203,7 +210,7 @@ export class SubmissionService {
             (testCase.expected as Record<string, unknown>).result,
           ),
           received: null,
-          failureMessage: e instanceof Error ? e.message : 'Unknown Error',
+          failureMessage: null,
         })),
       };
     }
@@ -215,7 +222,7 @@ export class SubmissionService {
   ): Promise<SubmissionResponse> {
     const data = Validation.validate(SubmissionValidation.CREATE, request);
 
-    const exercise = await prisma.exercise.findUnique({
+    const exercise = await db.exercise.findUnique({
       where: { id: data.exerciseId },
       include: {
         material: {
@@ -241,7 +248,7 @@ export class SubmissionService {
 
     await LearningPathService.assertExerciseUnlocked(exercise, user);
 
-    const latestPassedSubmission = await prisma.submission.findFirst({
+    const latestPassedSubmission = await db.submission.findFirst({
       where: {
         userId: user.id,
         exerciseId: data.exerciseId,
@@ -263,7 +270,7 @@ export class SubmissionService {
       );
     }
 
-    const submission = await prisma.submission.create({
+    const submission = await db.submission.create({
       data: {
         userId: user.id,
         exerciseId: data.exerciseId,

@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 
 import { Role } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
@@ -23,7 +23,7 @@ async function resolveUserFromToken(token: string): Promise<JwtPayload> {
     process.env.JWT_SECRET as string,
   ) as JwtClaims;
 
-  const user = await prisma.user.findUnique({
+  const user = await db.user.findUnique({
     where: { id: claims.id },
     select: { id: true, email: true, name: true, role: true },
   });

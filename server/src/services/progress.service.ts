@@ -1,4 +1,4 @@
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { JwtPayload } from '../models/auth.model';
 
@@ -23,18 +23,18 @@ export class ProgressService {
       completedMaterials,
       completedExercises,
     ] = await Promise.all([
-      prisma.module.count({ where: { isPublished: true } }),
-      prisma.material.count({
+      db.module.count({ where: { isPublished: true } }),
+      db.material.count({
         where: { isPublished: true, module: { isPublished: true } },
       }),
-      prisma.exercise.count({ where: { isPublished: true } }),
-      prisma.moduleProgress.count({
+      db.exercise.count({ where: { isPublished: true } }),
+      db.moduleProgress.count({
         where: { userId, isCompleted: true, module: { isPublished: true } },
       }),
-      prisma.materialProgress.count({
+      db.materialProgress.count({
         where: { userId, isCompleted: true, material: { isPublished: true } },
       }),
-      prisma.exerciseProgress.count({
+      db.exerciseProgress.count({
         where: { userId, isCompleted: true, exercise: { isPublished: true } },
       }),
     ]);
@@ -53,7 +53,7 @@ export class ProgressService {
   static async getModuleProgress(
     user: JwtPayload,
   ): Promise<ModuleProgressResponse[]> {
-    const progress = await prisma.moduleProgress.findMany({
+    const progress = await db.moduleProgress.findMany({
       where: { userId: user.id },
       orderBy: { module: { order: 'asc' } },
     });
@@ -65,7 +65,7 @@ export class ProgressService {
     user: JwtPayload,
     moduleId?: number,
   ): Promise<MaterialProgressResponse[]> {
-    const progress = await prisma.materialProgress.findMany({
+    const progress = await db.materialProgress.findMany({
       where: { userId: user.id, ...(moduleId && { material: { moduleId } }) },
       orderBy: { material: { order: 'asc' } },
     });
@@ -77,7 +77,7 @@ export class ProgressService {
     user: JwtPayload,
     materialId?: number,
   ): Promise<ExerciseProgressResponse[]> {
-    const progress = await prisma.exerciseProgress.findMany({
+    const progress = await db.exerciseProgress.findMany({
       where: {
         userId: user.id,
         ...(materialId && { exercise: { materialId } }),
@@ -94,7 +94,7 @@ export class ProgressService {
   ): Promise<void> {
     const now = new Date();
 
-    await prisma.exerciseProgress.upsert({
+    await db.exerciseProgress.upsert({
       where: { userId_exerciseId: { userId, exerciseId } },
       update: { isCompleted: true, completedAt: now },
       create: {
@@ -105,12 +105,12 @@ export class ProgressService {
       },
     });
 
-    const currentExercise = await prisma.exercise.findUnique({
+    const currentExercise = await db.exercise.findUnique({
       where: { id: exerciseId },
     });
 
     if (currentExercise) {
-      const nextExercise = await prisma.exercise.findFirst({
+      const nextExercise = await db.exercise.findFirst({
         where: {
           materialId: currentExercise.materialId,
           order: currentExercise.order + 1,
@@ -118,7 +118,7 @@ export class ProgressService {
       });
 
       if (nextExercise) {
-        await prisma.exerciseProgress.upsert({
+        await db.exerciseProgress.upsert({
           where: {
             userId_exerciseId: { userId, exerciseId: nextExercise.id },
           },
@@ -126,7 +126,7 @@ export class ProgressService {
           create: { userId, exerciseId: nextExercise.id },
         });
       } else {
-        await prisma.materialProgress.upsert({
+        await db.materialProgress.upsert({
           where: {
             userId_materialId: {
               userId,
@@ -142,12 +142,12 @@ export class ProgressService {
           },
         });
 
-        const currentMaterial = await prisma.material.findUnique({
+        const currentMaterial = await db.material.findUnique({
           where: { id: currentExercise.materialId },
         });
 
         if (currentMaterial) {
-          const nextMaterial = await prisma.material.findFirst({
+          const nextMaterial = await db.material.findFirst({
             where: {
               moduleId: currentMaterial.moduleId,
               order: currentMaterial.order + 1,
@@ -155,7 +155,7 @@ export class ProgressService {
           });
 
           if (nextMaterial) {
-            await prisma.materialProgress.upsert({
+            await db.materialProgress.upsert({
               where: {
                 userId_materialId: { userId, materialId: nextMaterial.id },
               },
@@ -163,13 +163,13 @@ export class ProgressService {
               create: { userId, materialId: nextMaterial.id },
             });
 
-            const firstExercise = await prisma.exercise.findFirst({
+            const firstExercise = await db.exercise.findFirst({
               where: { materialId: nextMaterial.id },
               orderBy: { order: 'asc' },
             });
 
             if (firstExercise) {
-              await prisma.exerciseProgress.upsert({
+              await db.exerciseProgress.upsert({
                 where: {
                   userId_exerciseId: {
                     userId,
@@ -184,7 +184,7 @@ export class ProgressService {
               });
             }
           } else {
-            await prisma.moduleProgress.upsert({
+            await db.moduleProgress.upsert({
               where: {
                 userId_moduleId: {
                   userId,
@@ -200,17 +200,17 @@ export class ProgressService {
               },
             });
 
-            const currentModule = await prisma.module.findUnique({
+            const currentModule = await db.module.findUnique({
               where: { id: currentMaterial.moduleId },
             });
 
             if (currentModule) {
-              const nextModule = await prisma.module.findFirst({
+              const nextModule = await db.module.findFirst({
                 where: { order: currentModule.order + 1 },
               });
 
               if (nextModule) {
-                await prisma.moduleProgress.upsert({
+                await db.moduleProgress.upsert({
                   where: {
                     userId_moduleId: { userId, moduleId: nextModule.id },
                   },
@@ -221,13 +221,13 @@ export class ProgressService {
                   },
                 });
 
-                const firstMaterial = await prisma.material.findFirst({
+                const firstMaterial = await db.material.findFirst({
                   where: { moduleId: nextModule.id },
                   orderBy: { order: 'asc' },
                 });
 
                 if (firstMaterial) {
-                  await prisma.materialProgress.upsert({
+                  await db.materialProgress.upsert({
                     where: {
                       userId_materialId: {
                         userId,
@@ -241,13 +241,13 @@ export class ProgressService {
                     },
                   });
 
-                  const firstExercise = await prisma.exercise.findFirst({
+                  const firstExercise = await db.exercise.findFirst({
                     where: { materialId: firstMaterial.id },
                     orderBy: { order: 'asc' },
                   });
 
                   if (firstExercise) {
-                    await prisma.exerciseProgress.upsert({
+                    await db.exerciseProgress.upsert({
                       where: {
                         userId_exerciseId: {
                           userId,

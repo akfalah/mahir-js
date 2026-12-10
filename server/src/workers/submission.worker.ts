@@ -1,21 +1,26 @@
 import { fork } from 'child_process';
 import path from 'path';
 
-import {
-  SubmissionStatus,
-} from '../../generated/prisma/enums';
+import { SubmissionStatus } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 import { logger } from '../applications/logger';
+
+import { CodeExecutionError } from '../errors/code-execution.error';
 
 import { TestCaseInput } from '../models/test-case.model';
 import { ExecutionResult } from '../models/test-result.model';
 
 import { ProgressService } from '../services/progress.service';
 
+import {
+  cleanExecutorMessage,
+  toStudentErrorMessage,
+  toStudentFailureMessage,
+} from '../utils/student-message';
 import { gradeSubmissionCode } from '../utils/grade-exercise';
 
-const EXECUTION_TIMEOUT_MS = 15000;
+const EXECUTION_TIMEOUT_MS = 12000;
 
 export function runSubmissionCode(
   code: string,
@@ -29,79 +34,83 @@ export function runSubmissionCode(
       path.join(__dirname, '../executors/code.executor.js'),
       [],
       {
-        env: {
-          PATH: process.env.PATH,
-        },
+        env: { PATH: process.env.PATH },
         silent: true,
         execArgv: ['--max-old-space-size=64'],
       },
     );
 
-    child.stdout?.on('data', (data) => {
-      logger.info('[EXECUTOR STDOUT]', {
-        output: data.toString(),
-      });
-    });
+    let settled = false;
 
-    child.stderr?.on('data', (data) => {
-      logger.error('[EXECUTOR STDERR]', {
-        output: data.toString(),
-      });
-    });
+    const finish = (action: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      child.kill('SIGKILL'); // harmless if it already exited
+      action();
+    };
+
+    child.stdout?.on('data', (data) =>
+      logger.info('[EXECUTOR STDOUT]', { output: data.toString() }),
+    );
+    child.stderr?.on('data', (data) =>
+      logger.error('[EXECUTOR STDERR]', { output: data.toString() }),
+    );
 
     const timeout = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(new Error('Execution timed out'));
+      finish(() =>
+        reject(
+          new CodeExecutionError(
+            'Your code took too long to run. Check for an infinite loop.',
+          ),
+        ),
+      );
     }, EXECUTION_TIMEOUT_MS);
 
-    child.send({
-      code,
-      functionName,
-      parameterNames,
-      testCases,
-      syntaxRules,
-    });
+    child.send({ code, functionName, parameterNames, testCases, syntaxRules });
 
     child.on(
       'message',
       (response: {
         success: boolean;
+        kind?: 'student' | 'internal';
         results?: ExecutionResult[];
         error?: string;
       }) => {
-        clearTimeout(timeout);
-
-        if (response.success && response.results) {
-          resolve(response.results);
-        } else {
-          reject(new Error(response.error ?? 'Execution failed'));
-        }
+        finish(() => {
+          if (response.success && response.results) {
+            resolve(response.results);
+          } else if (response.kind === 'student') {
+            reject(
+              new CodeExecutionError(response.error ?? 'Execution failed'),
+            );
+          } else {
+            reject(new Error(response.error ?? 'Execution failed'));
+          }
+        });
       },
     );
 
-    child.on('error', (err) => {
-      clearTimeout(timeout);
-      reject(err);
-    });
+    child.on('error', (err) => finish(() => reject(err)));
 
-    child.on('exit', (code) => {
-      clearTimeout(timeout);
-
-      if (code !== 0 && code !== null) {
-        reject(new Error(`Child process exited with code ${code}`));
-      }
-    });
+    child.on('exit', (exitCode) =>
+      finish(() =>
+        reject(
+          new Error(`Executor exited without a result (code ${exitCode})`),
+        ),
+      ),
+    );
   });
 }
 
 export async function executeSubmission(submissionId: number): Promise<void> {
   try {
-    await prisma.submission.update({
+    await db.submission.update({
       where: { id: submissionId },
       data: { status: SubmissionStatus.RUNNING },
     });
 
-    const submission = await prisma.submission.findUnique({
+    const submission = await db.submission.findUnique({
       where: { id: submissionId },
       include: {
         exercise: {
@@ -126,8 +135,8 @@ export async function executeSubmission(submissionId: number): Promise<void> {
       submission.exercise.testCases,
     );
 
-    await prisma.testResult.deleteMany({ where: { submissionId } });
-    await prisma.testResult.createMany({
+    await db.testResult.deleteMany({ where: { submissionId } });
+    await db.testResult.createMany({
       data: results.map((result) => ({
         submissionId,
         testCaseId: result.testCaseId,
@@ -135,7 +144,10 @@ export async function executeSubmission(submissionId: number): Promise<void> {
         status: result.status,
         expected: result.expected,
         received: result.received,
-        failureMessage: result.failureMessage,
+        failureMessage: toStudentFailureMessage(
+          result.status,
+          result.failureMessage,
+        ),
       })),
     });
 
@@ -146,17 +158,17 @@ export async function executeSubmission(submissionId: number): Promise<void> {
       );
     }
 
-    await prisma.submission.update({
+    await db.submission.update({
       where: { id: submissionId },
       data: { status, errorMessage: null },
     });
   } catch (e) {
-    await prisma.submission
+    await db.submission
       .update({
         where: { id: submissionId },
         data: {
           status: SubmissionStatus.ERROR,
-          errorMessage: e instanceof Error ? e.message : 'Unknown error',
+          errorMessage: toStudentErrorMessage(e),
         },
       })
       .catch((updateErr) => {

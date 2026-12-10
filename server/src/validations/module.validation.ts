@@ -9,6 +9,15 @@ import {
   UpdateModuleRequest,
 } from '../models/module.model';
 
+const slug = z
+  .string()
+  .trim()
+  .min(3)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    'Use lowercase letters, numbers, and hyphens',
+  );
+
 export class ModuleValidation {
   static readonly GET: ZodType<ModulePaginationRequest> = z.object({
     ...PaginationValidation.BaseSchema,
@@ -28,19 +37,14 @@ export class ModuleValidation {
       .optional(),
   });
 
-  static readonly CREATE: ZodType<CreateModuleRequest> = z.object({
-    slug: z.string().min(3),
-    title: z.string().min(3),
-    description: z.string().min(3),
-    order: z.number().min(1),
+  static readonly CREATE = z.object({
+    slug: slug,
+    title: z.string().trim().min(3),
+    description: z.string().trim().min(3),
+    order: z.number().int().min(1),
     isPublished: z.boolean().optional(),
-  });
+  }) satisfies ZodType<CreateModuleRequest>;
 
-  static readonly UPDATE: ZodType<UpdateModuleRequest> = z.object({
-    slug: z.string().min(3).optional(),
-    title: z.string().min(3).optional(),
-    description: z.string().min(3).optional(),
-    order: z.number().min(1).optional(),
-    isPublished: z.boolean().optional(),
-  });
+  static readonly UPDATE: ZodType<UpdateModuleRequest> =
+    ModuleValidation.CREATE.partial();
 }

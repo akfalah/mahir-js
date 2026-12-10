@@ -2,12 +2,9 @@ import bcrypt from 'bcrypt';
 
 import { Prisma } from '../../generated/prisma/client';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
-
-import { Validation } from '../validations/validation';
-import { UserValidation } from '../validations/user.validation';
 
 import { JwtPayload } from '../models/auth.model';
 import {
@@ -18,6 +15,11 @@ import {
   UserPaginationResponse,
   UserResponse,
 } from '../models/user.model';
+
+import { Validation } from '../validations/validation';
+import { UserValidation } from '../validations/user.validation';
+
+import { throwIfDuplicate } from '../utils/prisma-errors';
 
 export class UserService {
   static async getUsers(
@@ -38,7 +40,7 @@ export class UserService {
     const skip = (data.page - 1) * data.limit;
 
     const [users, total] = await Promise.all([
-      prisma.user.findMany({
+      db.user.findMany({
         where,
         skip,
         take: data.limit,
@@ -47,7 +49,7 @@ export class UserService {
             data.orderBy,
         },
       }),
-      prisma.user.count({ where }),
+      db.user.count({ where }),
     ]);
 
     return {
@@ -62,7 +64,7 @@ export class UserService {
   }
 
   static async getUserById(id: number): Promise<UserResponse> {
-    const user = await prisma.user.findUnique({ where: { id } });
+    const user = await db.user.findUnique({ where: { id } });
 
     if (!user) throw new ResponseError(404, 'User not found');
 
@@ -75,16 +77,11 @@ export class UserService {
     data.password = await bcrypt.hash(data.password, 10);
 
     try {
-      const user = await prisma.user.create({ data });
+      const user = await db.user.create({ data });
 
       return toUserResponse(user);
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        throw new ResponseError(400, 'Email already exists');
-      }
+      throwIfDuplicate(e);
 
       throw e;
     }
@@ -106,16 +103,17 @@ export class UserService {
     }
 
     try {
-      const user = await prisma.user.update({ where: { id }, data });
+      const user = await db.user.update({ where: { id }, data });
 
       return toUserResponse(user);
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === 'P2025') throw new ResponseError(404, 'User not found');
+      throwIfDuplicate(e);
 
-        if (e.code === 'P2002') {
-          throw new ResponseError(400, 'Email already exists');
-        }
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2025'
+      ) {
+        throw new ResponseError(404, 'User not found');
       }
 
       throw e;
@@ -128,7 +126,7 @@ export class UserService {
     }
 
     try {
-      await prisma.user.delete({ where: { id } });
+      await db.user.delete({ where: { id } });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&

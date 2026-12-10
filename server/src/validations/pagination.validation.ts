@@ -2,10 +2,10 @@ import z from 'zod';
 
 export class PaginationValidation {
   static readonly BaseSchema = {
-    page: z.coerce.number().min(1).default(1),
-    limit: z.coerce.number().min(1).max(100).default(10),
-    search: z.string().optional(),
-    sortBy: z.string().optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(10),
+    search: z.string().trim().optional(),
+    sortBy: z.string().trim().optional(),
     orderBy: z.enum(['asc', 'desc']).default('desc'),
   };
 }

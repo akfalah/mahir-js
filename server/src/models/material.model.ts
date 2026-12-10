@@ -66,7 +66,7 @@ export type MaterialSummaryResponse = {
   title: string;
   description: string;
   order: number;
-  isPublished?: boolean;
+  isPublished: boolean;
 };
 
 export type MaterialRefResponse = {
@@ -108,19 +108,17 @@ export function toMaterialDetailResponse(
     module: ModuleRefResponse;
     exercises: ExerciseSummarySource[];
   },
-  isAdmin: boolean,
 ): MaterialDetailResponse {
   return {
     ...toMaterialResponse(material, material.module),
     exercises: material.exercises.map((exercise) =>
-      toExerciseSummaryResponse(exercise, isAdmin),
+      toExerciseSummaryResponse(exercise),
     ),
   };
 }
 
 export function toMaterialSummaryResponse(
   material: MaterialSummarySource,
-  includeIsPublished: boolean,
 ): MaterialSummaryResponse {
   return {
     id: material.id,
@@ -129,7 +127,7 @@ export function toMaterialSummaryResponse(
     title: material.title,
     description: material.description,
     order: material.order,
-    ...(includeIsPublished && { isPublished: material.isPublished }),
+    isPublished: material.isPublished,
   };
 }
 

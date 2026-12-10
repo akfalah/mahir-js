@@ -90,7 +90,7 @@ export type ExerciseSummaryResponse = {
   title: string;
   description: string;
   order: number;
-  isPublished?: boolean;
+  isPublished: boolean;
 };
 
 export type ExerciseRefResponse = {
@@ -136,19 +136,17 @@ export function toExerciseDetailResponse(
     material: MaterialRefResponse;
     testCases: TestCaseSummarySource[];
   },
-  isAdmin: boolean,
 ): ExerciseDetailResponse {
   return {
     ...toExerciseResponse(exercise, exercise.material),
     testCases: exercise.testCases.map((testCase) =>
-      toTestCaseSummaryResponse(testCase, isAdmin),
+      toTestCaseSummaryResponse(testCase),
     ),
   };
 }
 
 export function toExerciseSummaryResponse(
   exercise: ExerciseSummarySource,
-  includeIsPublished: boolean,
 ): ExerciseSummaryResponse {
   return {
     id: exercise.id,
@@ -157,7 +155,7 @@ export function toExerciseSummaryResponse(
     title: exercise.title,
     description: exercise.description,
     order: exercise.order,
-    ...(includeIsPublished && { isPublished: exercise.isPublished }),
+    isPublished: exercise.isPublished,
   };
 }
 

@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma/client';
 import { Role } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
@@ -19,6 +19,8 @@ import {
 
 import { Validation } from '../validations/validation';
 import { ModuleValidation } from '../validations/module.validation';
+
+import { throwIfDuplicate } from '../utils/prisma-errors';
 
 import { LearningPathService } from './learning-path.service';
 
@@ -51,7 +53,7 @@ export class ModuleService {
     const skip = (data.page - 1) * data.limit;
 
     const [modules, total] = await Promise.all([
-      prisma.module.findMany({
+      db.module.findMany({
         where,
         skip,
         take: data.limit,
@@ -60,7 +62,7 @@ export class ModuleService {
             data.orderBy,
         },
       }),
-      prisma.module.count({ where }),
+      db.module.count({ where }),
     ]);
 
     return {
@@ -80,7 +82,7 @@ export class ModuleService {
   ): Promise<ModuleDetailResponse> {
     const isAdmin = user?.role === Role.ADMIN;
 
-    const module = await prisma.module.findUnique({
+    const module = await db.module.findUnique({
       where: { slug, ...(!isAdmin && { isPublished: true }) },
       include: {
         materials: {
@@ -103,7 +105,7 @@ export class ModuleService {
 
     await LearningPathService.assertModuleUnlocked(module, user);
 
-    return toModuleDetailResponse(module, isAdmin);
+    return toModuleDetailResponse(module);
   }
 
   static async createModule(
@@ -112,24 +114,11 @@ export class ModuleService {
     const data = Validation.validate(ModuleValidation.CREATE, request);
 
     try {
-      const module = await prisma.module.create({ data });
+      const module = await db.module.create({ data });
+
       return toModuleResponse(module);
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        const target = e.meta?.target as string[] | undefined;
-
-        if (target?.includes('slug')) {
-          throw new ResponseError(400, 'Slug already exists');
-        }
-
-        if (target?.includes('order')) {
-          throw new ResponseError(400, 'Order already exists');
-        }
-      }
-
+      throwIfDuplicate(e);
       throw e;
     }
   }
@@ -141,23 +130,16 @@ export class ModuleService {
     const data = Validation.validate(ModuleValidation.UPDATE, request);
 
     try {
-      const module = await prisma.module.update({ where: { id }, data });
+      const module = await db.module.update({ where: { id }, data });
       return toModuleResponse(module);
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === 'P2025')
-          throw new ResponseError(404, 'Module not found');
+      throwIfDuplicate(e);
 
-        if (e.code === 'P2002') {
-          const target = e.meta?.target as string[] | undefined;
-
-          if (target?.includes('slug')) {
-            throw new ResponseError(400, 'Slug already exists');
-          }
-          if (target?.includes('order')) {
-            throw new ResponseError(400, 'Order already exists');
-          }
-        }
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2025'
+      ) {
+        throw new ResponseError(404, 'Module not found');
       }
 
       throw e;
@@ -166,7 +148,7 @@ export class ModuleService {
 
   static async deleteModule(id: number): Promise<void> {
     try {
-      await prisma.module.delete({ where: { id } });
+      await db.module.delete({ where: { id } });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&

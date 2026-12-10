@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma/client';
 import { Role } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
@@ -21,6 +21,8 @@ import {
 
 import { Validation } from '../validations/validation';
 import { ExerciseValidation } from '../validations/exercise.validation';
+
+import { throwIfDuplicate } from '../utils/prisma-errors';
 
 import { LearningPathService } from './learning-path.service';
 
@@ -64,7 +66,7 @@ export class ExerciseService {
     const skip = (data.page - 1) * data.limit;
 
     const [exercises, total] = await Promise.all([
-      prisma.exercise.findMany({
+      db.exercise.findMany({
         where,
         include: {
           material: {
@@ -73,6 +75,7 @@ export class ExerciseService {
               slug: true,
               title: true,
               order: true,
+              isPublished: true,
             },
           },
         },
@@ -83,7 +86,7 @@ export class ExerciseService {
             data.orderBy,
         },
       }),
-      prisma.exercise.count({ where }),
+      db.exercise.count({ where }),
     ]);
 
     return {
@@ -93,7 +96,7 @@ export class ExerciseService {
               exercise,
               toMaterialRefResponse(exercise.material),
             )
-          : toExerciseSummaryResponse(exercise, false),
+          : toExerciseSummaryResponse(exercise),
       ),
       pagination: {
         page: data.page,
@@ -110,7 +113,7 @@ export class ExerciseService {
   ): Promise<ExerciseDetailResponse> {
     const isAdmin = user?.role === Role.ADMIN;
 
-    const exercise = await prisma.exercise.findUnique({
+    const exercise = await db.exercise.findUnique({
       where: { slug, ...(!isAdmin && { isPublished: true }) },
       include: {
         material: {
@@ -119,6 +122,7 @@ export class ExerciseService {
             slug: true,
             title: true,
             order: true,
+            isPublished: true,
           },
         },
         testCases: {
@@ -141,7 +145,7 @@ export class ExerciseService {
 
     await LearningPathService.assertExerciseUnlocked(exercise, user);
 
-    return toExerciseDetailResponse(exercise, isAdmin);
+    return toExerciseDetailResponse(exercise);
   }
 
   static async createExercise(
@@ -149,34 +153,18 @@ export class ExerciseService {
   ): Promise<ExerciseResponse> {
     const data = Validation.validate(ExerciseValidation.CREATE, request);
 
-    const material = await prisma.material.findUnique({
+    const material = await db.material.findUnique({
       where: { id: data.materialId },
     });
 
     if (!material) throw new ResponseError(404, 'Material not found');
 
     try {
-      const exercise = await prisma.exercise.create({ data });
+      const exercise = await db.exercise.create({ data });
 
       return toExerciseResponse(exercise);
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        const target = e.meta?.target as string[] | undefined;
-
-        if (target?.includes('slug')) {
-          throw new ResponseError(400, 'Slug already exists');
-        }
-
-        if (target?.includes('order')) {
-          throw new ResponseError(
-            400,
-            'Order already exists within this material',
-          );
-        }
-      }
+      throwIfDuplicate(e);
 
       throw e;
     }
@@ -189,28 +177,17 @@ export class ExerciseService {
     const data = Validation.validate(ExerciseValidation.UPDATE, request);
 
     try {
-      const exercise = await prisma.exercise.update({ where: { id }, data });
+      const exercise = await db.exercise.update({ where: { id }, data });
 
       return toExerciseResponse(exercise);
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === 'P2025')
-          throw new ResponseError(404, 'Exercise not found');
+      throwIfDuplicate(e);
 
-        if (e.code === 'P2002') {
-          const target = e.meta?.target as string[] | undefined;
-
-          if (target?.includes('slug')) {
-            throw new ResponseError(400, 'Slug already exists');
-          }
-
-          if (target?.includes('order')) {
-            throw new ResponseError(
-              400,
-              'Order already exists within this material',
-            );
-          }
-        }
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2025'
+      ) {
+        throw new ResponseError(404, 'Exercise not found');
       }
 
       throw e;
@@ -219,7 +196,7 @@ export class ExerciseService {
 
   static async deleteExercise(id: number): Promise<void> {
     try {
-      await prisma.exercise.delete({ where: { id } });
+      await db.exercise.delete({ where: { id } });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&

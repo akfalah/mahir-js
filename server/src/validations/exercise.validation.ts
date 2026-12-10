@@ -11,6 +11,15 @@ import {
 
 import { ALLOWED_SYNTAX_RULE_NODES } from '../constants/syntax-rules.constant';
 
+const slug = z
+  .string()
+  .trim()
+  .min(3)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    'Use lowercase letters, numbers, and hyphens',
+  );
+
 const astNode = z.enum(ALLOWED_SYNTAX_RULE_NODES as [string, ...string[]]);
 
 const syntaxRulesSchema = z
@@ -51,30 +60,20 @@ export class ExerciseValidation {
       .optional(),
   });
 
-  static readonly CREATE: ZodType<CreateExerciseRequest> = z.object({
-    materialId: z.number().min(1),
-    slug: z.string().min(3),
-    title: z.string().min(3),
-    description: z.string().min(3),
-    order: z.number().min(1),
+  static readonly CREATE = z.object({
+    materialId: z.number().int().min(1),
+    slug: slug,
+    title: z.string().trim().min(3),
+    description: z.string().trim().min(3),
+    order: z.number().int().min(1),
     hint: z.string().trim().min(1).optional(),
-    starterCode: z.string().min(1).optional(),
+    starterCode: z.string().trim().min(1).optional(),
     syntaxRules: syntaxRulesSchema,
     parameterNames: z.array(identifier).optional(),
     functionName: identifier.min(1).optional(),
     isPublished: z.boolean().optional(),
-  });
+  }) satisfies ZodType<CreateExerciseRequest>;
 
-  static readonly UPDATE: ZodType<UpdateExerciseRequest> = z.object({
-    slug: z.string().min(3).optional(),
-    title: z.string().min(3).optional(),
-    description: z.string().min(3).optional(),
-    order: z.number().min(1).optional(),
-    hint: z.string().trim().min(1).optional(),
-    starterCode: z.string().min(1).optional(),
-    syntaxRules: syntaxRulesSchema.optional(),
-    parameterNames: z.array(identifier).optional(),
-    functionName: identifier.min(1).optional(),
-    isPublished: z.boolean().optional(),
-  });
+  static readonly UPDATE: ZodType<UpdateExerciseRequest> =
+    ExerciseValidation.CREATE.partial();
 }

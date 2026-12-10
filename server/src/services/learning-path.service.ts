@@ -1,6 +1,6 @@
 import { Role } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
 
@@ -8,14 +8,14 @@ import { JwtPayload } from '../models/auth.model';
 
 export class LearningPathService {
   private static async isModuleDone(moduleId: number, userId: number) {
-    const materials = await prisma.material.findMany({
+    const materials = await db.material.findMany({
       where: { moduleId, isPublished: true },
       select: { id: true },
     });
 
     if (materials.length === 0) return false;
 
-    const done = await prisma.materialProgress.count({
+    const done = await db.materialProgress.count({
       where: {
         userId,
         isCompleted: true,
@@ -27,7 +27,7 @@ export class LearningPathService {
   }
 
   private static async isMaterialDone(materialId: number, userId: number) {
-    const progress = await prisma.materialProgress.findFirst({
+    const progress = await db.materialProgress.findFirst({
       where: { userId, materialId, isCompleted: true },
       select: { id: true },
     });
@@ -36,7 +36,7 @@ export class LearningPathService {
   }
 
   private static async isExerciseDone(exerciseId: number, userId: number) {
-    const progress = await prisma.exerciseProgress.findFirst({
+    const progress = await db.exerciseProgress.findFirst({
       where: { userId, exerciseId, isCompleted: true },
       select: { id: true },
     });
@@ -51,7 +51,7 @@ export class LearningPathService {
     if (user?.role === Role.ADMIN) return;
 
     // the closest published module before this one
-    const previous = await prisma.module.findFirst({
+    const previous = await db.module.findFirst({
       where: { isPublished: true, order: { lt: module.order } },
       orderBy: { order: 'desc' },
       select: { id: true },
@@ -75,14 +75,14 @@ export class LearningPathService {
     if (user?.role === Role.ADMIN) return;
 
     // the parent must be open first
-    const module = await prisma.module.findUnique({
+    const module = await db.module.findUnique({
       where: { id: material.moduleId },
       select: { id: true, order: true },
     });
 
     if (module) await LearningPathService.assertModuleUnlocked(module, user);
 
-    const previous = await prisma.material.findFirst({
+    const previous = await db.material.findFirst({
       where: {
         moduleId: material.moduleId,
         isPublished: true,
@@ -108,7 +108,7 @@ export class LearningPathService {
   ) {
     if (user?.role === Role.ADMIN) return;
 
-    const material = await prisma.material.findUnique({
+    const material = await db.material.findUnique({
       where: { id: exercise.materialId },
       select: { id: true, moduleId: true, order: true },
     });
@@ -117,7 +117,7 @@ export class LearningPathService {
       await LearningPathService.assertMaterialUnlocked(material, user);
     }
 
-    const previous = await prisma.exercise.findFirst({
+    const previous = await db.exercise.findFirst({
       where: {
         materialId: exercise.materialId,
         isPublished: true,

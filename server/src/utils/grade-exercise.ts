@@ -21,6 +21,10 @@ export async function gradeSubmissionCode(
     expected: testCase.expected as Record<string, unknown>,
   }));
 
+  if (!exercise.functionName) {
+    throw new Error(`Exercise ${exercise.slug} has no function name`);
+  }
+
   const results = await runSubmissionCode(
     code,
     exercise.functionName ?? '',

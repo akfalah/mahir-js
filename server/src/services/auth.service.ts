@@ -3,12 +3,9 @@ import jwt from 'jsonwebtoken';
 
 import { Prisma } from '../../generated/prisma/client';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
-
-import { Validation } from '../validations/validation';
-import { AuthValidation } from '../validations/auth.validation';
 
 import {
   AuthResponse,
@@ -19,6 +16,11 @@ import {
 } from '../models/auth.model';
 import { toUserResponse, UserResponse } from '../models/user.model';
 
+import { Validation } from '../validations/validation';
+import { AuthValidation } from '../validations/auth.validation';
+
+import { throwIfDuplicate } from '../utils/prisma-errors';
+
 export class AuthService {
   static async signUp(request: SignUpRequest): Promise<UserResponse> {
     const data = Validation.validate(AuthValidation.SIGN_UP, request);
@@ -26,18 +28,13 @@ export class AuthService {
     data.password = await bcrypt.hash(data.password, 10);
 
     try {
-      const user = await prisma.user.create({
+      const user = await db.user.create({
         data: data,
       });
 
       return toUserResponse(user);
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        throw new ResponseError(400, 'Email already exists');
-      }
+      throwIfDuplicate(e);
 
       throw e;
     }
@@ -46,7 +43,7 @@ export class AuthService {
   static async signIn(request: SignInRequest): Promise<AuthResponse> {
     const data = Validation.validate(AuthValidation.SIGN_IN, request);
 
-    const user = await prisma.user.findUnique({ where: { email: data.email } });
+    const user = await db.user.findUnique({ where: { email: data.email } });
 
     if (!user) throw new ResponseError(401, 'Incorrect email or password');
 
@@ -72,7 +69,7 @@ export class AuthService {
   }
 
   static async profile(userId: number): Promise<UserResponse> {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await db.user.findUnique({ where: { id: userId } });
 
     if (!user) throw new ResponseError(404, 'User not found');
 
@@ -86,16 +83,17 @@ export class AuthService {
     const data = Validation.validate(AuthValidation.UPDATE_PROFILE, request);
 
     try {
-      const user = await prisma.user.update({ where: { id: userId }, data });
+      const user = await db.user.update({ where: { id: userId }, data });
 
       return toUserResponse(user);
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === 'P2025') throw new ResponseError(404, 'User not found');
+      throwIfDuplicate(e);
 
-        if (e.code === 'P2002') {
-          throw new ResponseError(400, 'Email already exists');
-        }
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2025'
+      ) {
+        throw new ResponseError(404, 'User not found');
       }
 
       throw e;
@@ -108,7 +106,7 @@ export class AuthService {
   ): Promise<void> {
     const data = Validation.validate(AuthValidation.UPDATE_PASSWORD, request);
 
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await db.user.findUnique({ where: { id: userId } });
 
     if (!user) throw new ResponseError(404, 'User not found');
 
@@ -118,7 +116,7 @@ export class AuthService {
 
     const hashed = await bcrypt.hash(data.newPassword, 10);
 
-    await prisma.user.update({
+    await db.user.update({
       where: { id: userId },
       data: { password: hashed },
     });

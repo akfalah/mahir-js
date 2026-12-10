@@ -1,4 +1,4 @@
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { JwtPayload } from '../models/auth.model';
 
@@ -23,7 +23,7 @@ export class LearningStreakService {
   }
 
   static async getLearningStreak(user: JwtPayload, now = new Date()) {
-    const submissions = await prisma.submission.findMany({
+    const submissions = await db.submission.findMany({
       where: { userId: user.id },
       select: { createdAt: true },
     });

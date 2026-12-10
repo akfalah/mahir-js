@@ -27,19 +27,14 @@ export class UserValidation {
     role: z.enum(Role).optional(),
   });
 
-  static readonly CREATE: ZodType<CreateUserRequest> = z.object({
+  static readonly CREATE = z.object({
     email: z.email(),
-    name: z.string().min(3),
+    name: z.string().trim().min(3),
     role: z.enum(Role).default(Role.STUDENT),
-    password: z.string().min(8),
-    imageUrl: z.string().min(3).optional(),
-  });
+    password: z.string().trim().min(8),
+    imageUrl: z.string().trim().min(3).optional(),
+  }) satisfies ZodType<CreateUserRequest>;
 
-  static readonly UPDATE: ZodType<UpdateUserRequest> = z.object({
-    email: z.email().optional(),
-    name: z.string().min(3).optional(),
-    role: z.enum(Role).optional(),
-    password: z.string().min(8).optional(),
-    imageUrl: z.string().min(3).optional(),
-  });
+  static readonly UPDATE: ZodType<UpdateUserRequest> =
+    UserValidation.CREATE.partial();
 }

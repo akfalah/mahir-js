@@ -1,6 +1,6 @@
 'use strict';
 
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -37,194 +37,35 @@ const BLOCKED_MODULES = [
   'assert',
 ];
 
-process.on(
-  'message',
-  ({ code, functionName, parameterNames, testCases, syntaxRules }) => {
-    let tempDir;
-    let finished = false;
+const ANSI = /\u001b\[[0-9;]*m/g;
+const FILE_PATHS = /(?:[A-Za-z]:)?[\\/][^\s:()]+\.(?:js|ts)(?::\d+)*/g;
+const MAX_LENGTH = 200;
 
-    // single exit point: clean up first, then reply, then exit
-    const finish = (payload) => {
-      if (finished) return;
-      finished = true;
+// no colors, no server file paths
+function sanitize(text) {
+  return text
+    .replace(ANSI, '')
+    .replace(FILE_PATHS, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
 
-      if (tempDir) {
-        try {
-          fs.rmSync(tempDir, { recursive: true, force: true });
-        } catch {}
-      }
+// the one line that says what went wrong; skips "● Test suite failed to run" and stack frames
+function errorLine(message) {
+  if (!message) return null;
 
-      // exit only after the message has been flushed to the parent
-      process.send(payload, () => process.exit(0));
-    };
+  const lines = sanitize(message)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
 
-    try {
-      const syntaxCheck = checkSyntax(code, syntaxRules);
+  const line =
+    lines.find((l) => /^[A-Za-z]*Error\b/.test(l)) ??
+    lines.find((l) => !/^(●|at(\s|$))/.test(l));
 
-      if (!syntaxCheck.passed) {
-        return finish({
-          success: true,
-          results: buildErrorResults(testCases, syntaxCheck.errors.join('\n')),
-        });
-      }
+  if (!line) return null;
 
-      const runtimeAccessCheck = checkBlockedRuntimeAccess(syntaxCheck.ast);
-
-      if (!runtimeAccessCheck.passed) {
-        return finish({
-          success: true,
-          results: buildErrorResults(
-            testCases,
-            runtimeAccessCheck.errors.join('\n'),
-          ),
-        });
-      }
-
-      // detect whether the student wrote the full function or just the body
-      const hasDeclaration = declaresFunction(syntaxCheck.ast, functionName);
-
-      // the student wrote only function(s), but not the one this exercise asks for
-      if (!hasDeclaration && definesOnlyFunctions(syntaxCheck.ast)) {
-        return finish({
-          success: true,
-          results: buildErrorResults(
-            testCases,
-            `Your code must define a function named "${functionName}"`,
-          ),
-        });
-      }
-
-      const studentCode = hasDeclaration
-        ? code
-        : `function ${functionName}(${parameterNames.join(', ')}) {\n${code}\n}`;
-
-      // block 'require' via proxy in solution.js
-      const blockedModuleEntries = BLOCKED_MODULES.map(
-        (mod) => `  '${mod}': true`,
-      ).join(',\n');
-
-      const wrappedCode = `
-    'use strict';
-
-    // block dangerous modules
-    const _originalRequire = require;
-    const _blockedModules = {
-    ${blockedModuleEntries}
-    };
-
-    // override via global — do not redeclare 'require'
-    global.require = function(mod) {
-      if (_blockedModules[mod]) {
-        throw new Error(\`Module '\${mod}' is not allowed\`);
-      }
-      
-      if (typeof mod === 'string' && (mod.startsWith('.') || mod.startsWith('/'))) {
-        throw new Error('Relative and absolute path imports are not allowed');
-      }
-      
-      return _originalRequire(mod);
-    };
-
-    // block dangerous global access
-    (function blockGlobals() {
-      const blocked = ['process', '__dirname', '__filename'];
-      for (const key of blocked) {
-        try {
-          Object.defineProperty(globalThis, key, {
-            get() { throw new Error(\`'\${key}' is not allowed\`); },
-            configurable: false,
-          });
-        } catch {}
-      }
-    })();
-
-    // ============================================================
-    // STUDENT CODE
-    // ============================================================
-    ${studentCode}
-    // ============================================================
-
-    module.exports = { ${functionName} };
-    `;
-
-      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mahirjs-'));
-      const solutionFile = path.join(tempDir, 'solution.js');
-      const testFile = path.join(tempDir, 'solution.test.js');
-      const jestConfigFile = path.join(tempDir, 'jest.config.json');
-
-      fs.writeFileSync(solutionFile, wrappedCode, 'utf8');
-
-      // jest test file
-      const testContent = generateJestTestFile(
-        functionName,
-        parameterNames,
-        testCases,
-      );
-      fs.writeFileSync(testFile, testContent, 'utf8');
-
-      // jest config — without moduleNameMapper
-      fs.writeFileSync(
-        jestConfigFile,
-        JSON.stringify({
-          testEnvironment: 'node',
-          testMatch: ['**/*.test.js'],
-          testTimeout: 3000,
-          transform: {},
-          collectCoverage: false,
-        }),
-        'utf8',
-      );
-
-      // run jest
-      const jestBin = path.resolve(__dirname, '../../node_modules/.bin/jest');
-
-      let output;
-
-      try {
-        output = execSync(
-          `${jestBin} --config ${jestConfigFile} --json --no-coverage --forceExit`,
-          {
-            cwd: tempDir,
-            timeout: 10000,
-            env: { PATH: process.env.PATH },
-            stdio: ['pipe', 'pipe', 'pipe'],
-          },
-        ).toString();
-      } catch (execErr) {
-        output = execErr.stdout?.toString() ?? '';
-
-        if (!output) {
-          return finish({
-            success: false,
-            error:
-              execErr.stderr?.toString() ??
-              'Jest execution failed with no output',
-          });
-        }
-      }
-
-      const jestResult = JSON.parse(output);
-      const results = parseJestResults(jestResult, testCases);
-
-      return finish({ success: true, results });
-    } catch (err) {
-      return finish({
-        success: false,
-        error: err.message ?? 'Unknown error',
-      });
-    }
-  },
-);
-
-function buildErrorResults(testCases, failureMessage) {
-  return testCases.map((testCase) => ({
-    testCaseId: testCase.id,
-    description: testCase.description,
-    status: 'ERROR',
-    expected: JSON.stringify(testCase.expected.result),
-    received: null,
-    failureMessage,
-  }));
+  return line.length > MAX_LENGTH ? `${line.slice(0, MAX_LENGTH)}…` : line;
 }
 
 function isFunctionLike(node) {
@@ -386,17 +227,6 @@ function generateJestTestFile(functionName, parameterNames, testCases) {
   `;
 }
 
-function cleanFailureMessage(failMessage) {
-  if (!failMessage) return null;
-
-  // extract only up to the first line that begins with 'at' (stack trace)
-  const lines = failMessage.split('\n');
-  const stackIndex = lines.findIndex((line) => line.trim().startsWith('at '));
-  const relevantLines = stackIndex > 0 ? lines.slice(0, stackIndex) : lines;
-
-  return relevantLines.join('\n').trim();
-}
-
 function parseJestResults(jestResult, testCases) {
   const results = [];
 
@@ -449,12 +279,16 @@ function parseJestResults(jestResult, testCases) {
 
     const passed = matched.status === 'passed';
     const failMessage = matched.failureMessages?.[0] ?? null;
+    const clean = failMessage ? sanitize(failMessage) : null;
+
+    // a wrong answer has no message: the client builds "Expected X, got Y"
+    const isAssertion = !!clean && /expect\(received\)/.test(clean);
 
     let received = null;
 
     if (passed) {
       received = JSON.stringify(testCase.expected.result);
-    } else if (failMessage) {
+    } else if (clean) {
       const receivedMatch = failMessage.match(/Received:\s*(.+)/);
 
       received = receivedMatch ? receivedMatch[1].trim() : null;
@@ -466,9 +300,216 @@ function parseJestResults(jestResult, testCases) {
       status: passed ? 'PASSED' : 'FAILED',
       expected: JSON.stringify(testCase.expected.result),
       received,
-      failureMessage: passed ? null : cleanFailureMessage(failMessage),
+      failureMessage: passed || isAssertion ? null : errorLine(failMessage),
     });
   }
 
   return results;
 }
+
+process.on(
+  'message',
+  ({ code, functionName, parameterNames, testCases, syntaxRules }) => {
+    let tempDir;
+    let finished = false;
+
+    // single exit point: clean up first, then reply, then exit
+    const finish = (payload) => {
+      if (finished) return;
+      finished = true;
+
+      if (tempDir) {
+        try {
+          fs.rmSync(tempDir, { recursive: true, force: true });
+        } catch {}
+      }
+
+      // exit only after the message has been flushed to the parent
+      process.send(payload, () => process.exit(0));
+    };
+
+    const studentError = (error) =>
+      finish({ success: false, kind: 'student', error });
+
+    try {
+      const syntaxCheck = checkSyntax(code, syntaxRules);
+
+      if (!syntaxCheck.passed) {
+        return studentError(sanitize(syntaxCheck.errors.join('\n')));
+      }
+
+      const runtimeAccessCheck = checkBlockedRuntimeAccess(syntaxCheck.ast);
+
+      if (!runtimeAccessCheck.passed) {
+        return studentError(runtimeAccessCheck.errors.join('\n'));
+      }
+
+      // detect whether the student wrote the full function or just the body
+      const hasDeclaration = declaresFunction(syntaxCheck.ast, functionName);
+
+      // the student wrote only function(s), but not the one this exercise asks for
+      if (!hasDeclaration && definesOnlyFunctions(syntaxCheck.ast)) {
+        return studentError(
+          `Your code must define a function named "${functionName}"`,
+        );
+      }
+
+      const studentCode = hasDeclaration
+        ? code
+        : `function ${functionName}(${parameterNames.join(', ')}) {\n${code}\n}`;
+
+      // block 'require' via proxy in solution.js
+      const blockedModuleEntries = BLOCKED_MODULES.map(
+        (mod) => `  '${mod}': true`,
+      ).join(',\n');
+
+      const wrappedCode = `
+    'use strict';
+
+    // block dangerous modules
+    const _originalRequire = require;
+    const _blockedModules = {
+    ${blockedModuleEntries}
+    };
+
+    // override via global — do not redeclare 'require'
+    global.require = function(mod) {
+      if (_blockedModules[mod]) {
+        throw new Error(\`Module '\${mod}' is not allowed\`);
+      }
+      
+      if (typeof mod === 'string' && (mod.startsWith('.') || mod.startsWith('/'))) {
+        throw new Error('Relative and absolute path imports are not allowed');
+      }
+      
+      return _originalRequire(mod);
+    };
+
+    // block dangerous global access
+    (function blockGlobals() {
+      const blocked = ['process', '__dirname', '__filename'];
+      for (const key of blocked) {
+        try {
+          Object.defineProperty(globalThis, key, {
+            get() { throw new Error(\`'\${key}' is not allowed\`); },
+            configurable: false,
+          });
+        } catch {}
+      }
+    })();
+
+    // ============================================================
+    // STUDENT CODE
+    // ============================================================
+    ${studentCode}
+    // ============================================================
+
+    module.exports = { ${functionName} };
+    `;
+
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mahirjs-'));
+      const solutionFile = path.join(tempDir, 'solution.js');
+      const testFile = path.join(tempDir, 'solution.test.js');
+      const jestConfigFile = path.join(tempDir, 'jest.config.json');
+
+      fs.writeFileSync(solutionFile, wrappedCode, 'utf8');
+
+      // jest test file
+      const testContent = generateJestTestFile(
+        functionName,
+        parameterNames,
+        testCases,
+      );
+      fs.writeFileSync(testFile, testContent, 'utf8');
+
+      // jest config — without moduleNameMapper
+      fs.writeFileSync(
+        jestConfigFile,
+        JSON.stringify({
+          testEnvironment: 'node',
+          testMatch: ['**/*.test.js'],
+          testTimeout: 3000,
+          transform: {},
+          collectCoverage: false,
+        }),
+        'utf8',
+      );
+
+      // run jest
+      const jestBin = path.resolve(__dirname, '../../node_modules/.bin/jest');
+
+      let output;
+
+      try {
+        output = execFileSync(
+          jestBin,
+          [
+            '--config',
+            jestConfigFile,
+            '--json',
+            '--no-coverage',
+            '--forceExit',
+            '--runInBand',
+          ],
+          {
+            cwd: tempDir,
+            timeout: 8000,
+            killSignal: 'SIGKILL', // a sync infinite loop ignores SIGTERM
+            maxBuffer: 5 * 1024 * 1024,
+            env: {
+              PATH: process.env.PATH,
+              NODE_OPTIONS: '--max-old-space-size=256', // memory cap for the student's code
+            },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        ).toString();
+      } catch (execErr) {
+        if (execErr.code === 'ETIMEDOUT' || execErr.killed) {
+          return studentError(
+            'Your code took too long to run. Check for an infinite loop.',
+          );
+        }
+
+        if (execErr.signal === 'SIGABRT') {
+          return studentError('Your code used too much memory.');
+        }
+
+        output = execErr.stdout?.toString() ?? ''; // jest exits 1 when tests fail
+
+        if (!output) {
+          return finish({
+            success: false,
+            kind: 'internal',
+            error:
+              execErr.stderr?.toString() ||
+              'Jest execution failed with no output',
+          });
+        }
+      }
+
+      const jestResult = JSON.parse(output);
+      const suite = jestResult.testResults?.[0];
+
+      // the file could not even load: e.g. the student's code throws at the top level
+      if (
+        jestResult.numRuntimeErrorTestSuites > 0 &&
+        !suite?.assertionResults?.length
+      ) {
+        return studentError(
+          errorLine(suite?.message) ?? 'Your code could not be run.',
+        );
+      }
+
+      return finish({
+        success: true,
+        results: parseJestResults(jestResult, testCases),
+      });
+    } catch (err) {
+      return finish({
+        success: false,
+        kind: 'internal',
+        error: err.message ?? 'Unknown error',
+      });
+    }
+  },
+);

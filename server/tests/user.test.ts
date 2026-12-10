@@ -3,7 +3,7 @@ import supertest from 'supertest';
 import { Role } from '../generated/prisma/enums';
 
 import { server } from '../src/applications/server';
-import { prisma } from '../src/applications/database';
+import { db } from '../src/applications/database';
 
 import {
   authHeader,
@@ -24,8 +24,12 @@ describe('user endpoints', () => {
 
   beforeAll(async () => {
     await cleanupTestData(prefix);
-    adminToken = (await createUserFixture({ prefix, label: 'admin', role: Role.ADMIN })).token;
-    studentToken = (await createUserFixture({ prefix, label: 'student', role: Role.STUDENT })).token;
+    adminToken = (
+      await createUserFixture({ prefix, label: 'admin', role: Role.ADMIN })
+    ).token;
+    studentToken = (
+      await createUserFixture({ prefix, label: 'student', role: Role.STUDENT })
+    ).token;
   });
 
   afterAll(async () => {
@@ -35,11 +39,17 @@ describe('user endpoints', () => {
   describe('authorization', () => {
     it('requires admin for every user management endpoint', async () => {
       const listAsGuest = await api.get('/api/users');
-      const listAsStudent = await api.get('/api/users').set(authHeader(studentToken));
+      const listAsStudent = await api
+        .get('/api/users')
+        .set(authHeader(studentToken));
       const createAsStudent = await api
         .post('/api/users')
         .set(authHeader(studentToken))
-        .send({ email: uniqueEmail(prefix, 'forbidden'), name: 'Forbidden User', password: 'password123' });
+        .send({
+          email: uniqueEmail(prefix, 'forbidden'),
+          name: 'Forbidden User',
+          password: 'password123',
+        });
 
       expect(listAsGuest.status).toBe(401);
       expect(listAsStudent.status).toBe(403);
@@ -49,7 +59,11 @@ describe('user endpoints', () => {
 
   describe('GET /api/users', () => {
     it('returns paginated users for admin and supports search, role filter, and sorting', async () => {
-      await createUserFixture({ prefix, label: 'search-target', role: Role.STUDENT });
+      await createUserFixture({
+        prefix,
+        label: 'search-target',
+        role: Role.STUDENT,
+      });
 
       const list = await api.get('/api/users').set(authHeader(adminToken));
       const filtered = await api
@@ -65,9 +79,15 @@ describe('user endpoints', () => {
       expect(list.status).toBe(200);
       expect(list.body.pagination).toBeDefined();
       expect(filtered.status).toBe(200);
-      expect(filtered.body.data.every((user: any) => user.role === 'STUDENT')).toBe(true);
+      expect(
+        filtered.body.data.every((user: any) => user.role === 'STUDENT'),
+      ).toBe(true);
       expect(searched.status).toBe(200);
-      expect(searched.body.data.some((user: any) => user.email === uniqueEmail(prefix, 'search-target'))).toBe(true);
+      expect(
+        searched.body.data.some(
+          (user: any) => user.email === uniqueEmail(prefix, 'search-target'),
+        ),
+      ).toBe(true);
       expect(sorted.status).toBe(200);
     });
 
@@ -95,7 +115,9 @@ describe('user endpoints', () => {
           role: 'STUDENT',
         });
 
-      const userInDb = await prisma.user.findUnique({ where: { email: uniqueEmail(prefix, 'crud') } });
+      const userInDb = await db.user.findUnique({
+        where: { email: uniqueEmail(prefix, 'crud') },
+      });
 
       expect(res.status).toBe(201);
       expect(res.body.data.email).toBe(uniqueEmail(prefix, 'crud'));
@@ -105,18 +127,63 @@ describe('user endpoints', () => {
     });
 
     it.each([
-      ['duplicate email', { email: uniqueEmail(prefix, 'crud'), name: 'Duplicate User', password: 'password123', role: 'STUDENT' }],
-      ['invalid email', { email: 'invalid-email', name: 'Invalid User', password: 'password123', role: 'STUDENT' }],
-      ['short name', { email: uniqueEmail(prefix, 'short-name'), name: 'ab', password: 'password123', role: 'STUDENT' }],
-      ['short password', { email: uniqueEmail(prefix, 'short-password'), name: 'Short Password', password: '123', role: 'STUDENT' }],
-      ['invalid role', { email: uniqueEmail(prefix, 'invalid-role'), name: 'Invalid Role', password: 'password123', role: 'OWNER' }],
-    ])('rejects %s', async (_caseName, payload) => {
+      [
+        'duplicate email',
+        {
+          email: uniqueEmail(prefix, 'crud'),
+          name: 'Duplicate User',
+          password: 'password123',
+          role: 'STUDENT',
+        },
+        409,
+      ],
+      [
+        'invalid email',
+        {
+          email: 'invalid-email',
+          name: 'Invalid User',
+          password: 'password123',
+          role: 'STUDENT',
+        },
+        400,
+      ],
+      [
+        'short name',
+        {
+          email: uniqueEmail(prefix, 'short-name'),
+          name: 'ab',
+          password: 'password123',
+          role: 'STUDENT',
+        },
+        400,
+      ],
+      [
+        'short password',
+        {
+          email: uniqueEmail(prefix, 'short-password'),
+          name: 'Short Password',
+          password: '123',
+          role: 'STUDENT',
+        },
+        400,
+      ],
+      [
+        'invalid role',
+        {
+          email: uniqueEmail(prefix, 'invalid-role'),
+          name: 'Invalid Role',
+          password: 'password123',
+          role: 'OWNER',
+        },
+        400
+      ],
+    ])('rejects %s', async (_caseName, payload, expectedStatus) => {
       const res = await api
         .post('/api/users')
         .set(authHeader(adminToken))
         .send(payload);
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(expectedStatus);
     });
   });
 
@@ -152,7 +219,9 @@ describe('user endpoints', () => {
           imageUrl: 'https://example.com/profile.png',
         });
 
-      const userInDb = await prisma.user.findUnique({ where: { id: createdUserId } });
+      const userInDb = await db.user.findUnique({
+        where: { id: createdUserId },
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.data.name).toBe('Updated Crud User');
@@ -161,18 +230,21 @@ describe('user endpoints', () => {
     });
 
     it.each([
-      ['duplicate email', { email: uniqueEmail(prefix, 'admin') }, 400],
+      ['duplicate email', { email: uniqueEmail(prefix, 'admin') }, 409],
       ['invalid role', { role: 'OWNER' }, 400],
       ['short password', { password: '123' }, 400],
       ['missing user', { name: 'Missing User' }, 404, 99999999],
-    ])('rejects %s', async (_caseName, payload, expectedStatus, id = createdUserId) => {
-      const res = await api
-        .patch(`/api/users/${id}`)
-        .set(authHeader(adminToken))
-        .send(payload);
+    ])(
+      'rejects %s',
+      async (_caseName, payload, expectedStatus, id = createdUserId) => {
+        const res = await api
+          .patch(`/api/users/${id}`)
+          .set(authHeader(adminToken))
+          .send(payload);
 
-      expect(res.status).toBe(expectedStatus);
-    });
+        expect(res.status).toBe(expectedStatus);
+      },
+    );
   });
 
   describe('DELETE /api/users/:id', () => {

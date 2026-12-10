@@ -70,7 +70,7 @@ export type TestCaseSummaryResponse = {
   input: Record<string, unknown>;
   expected: Record<string, unknown>;
   order: number;
-  isPublished?: boolean;
+  isPublished: boolean;
 };
 
 export type TestCasePaginationResponse = PaginationResponse<
@@ -97,7 +97,6 @@ export function toTestCaseResponse(
 
 export function toTestCaseSummaryResponse(
   testCase: TestCaseSummarySource,
-  includeIsPublished: boolean,
 ): TestCaseSummaryResponse {
   return {
     id: testCase.id,
@@ -106,6 +105,6 @@ export function toTestCaseSummaryResponse(
     input: testCase.input as Record<string, unknown>,
     expected: testCase.expected as Record<string, unknown>,
     order: testCase.order,
-    ...(includeIsPublished && { isPublished: testCase.isPublished }),
+    isPublished: testCase.isPublished,
   };
 }

@@ -1,12 +1,9 @@
 import { Prisma } from '../../generated/prisma/client';
 import { Role } from '../../generated/prisma/enums';
 
-import { prisma } from '../applications/database';
+import { db } from '../applications/database';
 
 import { ResponseError } from '../errors/response.error';
-
-import { Validation } from '../validations/validation';
-import { TestCaseValidation } from '../validations/test-case.validation';
 
 import { JwtPayload } from '../models/auth.model';
 import { toExerciseRefResponse } from '../models/exercise.model';
@@ -19,6 +16,11 @@ import {
   toTestCaseSummaryResponse,
   UpdateTestCaseRequest,
 } from '../models/test-case.model';
+
+import { Validation } from '../validations/validation';
+import { TestCaseValidation } from '../validations/test-case.validation';
+
+import { throwIfDuplicate } from '../utils/prisma-errors';
 
 export class TestCaseService {
   static async getTestCases(
@@ -46,7 +48,7 @@ export class TestCaseService {
     const skip = (data.page - 1) * data.limit;
 
     const [testCases, total] = await Promise.all([
-      prisma.testCase.findMany({
+      db.testCase.findMany({
         where,
         include: {
           exercise: {
@@ -65,7 +67,7 @@ export class TestCaseService {
             data.orderBy,
         },
       }),
-      prisma.testCase.count({ where }),
+      db.testCase.count({ where }),
     ]);
 
     return {
@@ -75,7 +77,7 @@ export class TestCaseService {
               testCase,
               toExerciseRefResponse(testCase.exercise),
             )
-          : toTestCaseSummaryResponse(testCase, false),
+          : toTestCaseSummaryResponse(testCase),
       ),
       pagination: {
         page: data.page,
@@ -92,7 +94,7 @@ export class TestCaseService {
   ): Promise<TestCaseResponse> {
     const isAdmin = user?.role === Role.ADMIN;
 
-    const testCase = await prisma.testCase.findUnique({
+    const testCase = await db.testCase.findUnique({
       where: { id, ...(!isAdmin && { isPublished: true }) },
       include: {
         exercise: {
@@ -119,14 +121,14 @@ export class TestCaseService {
   ): Promise<TestCaseResponse> {
     const data = Validation.validate(TestCaseValidation.CREATE, request);
 
-    const exercise = await prisma.exercise.findUnique({
+    const exercise = await db.exercise.findUnique({
       where: { id: data.exerciseId },
     });
 
     if (!exercise) throw new ResponseError(404, 'Exercise not found');
 
     try {
-      const testCase = await prisma.testCase.create({
+      const testCase = await db.testCase.create({
         data: {
           ...data,
           input: data.input as Prisma.InputJsonValue,
@@ -136,19 +138,7 @@ export class TestCaseService {
 
       return toTestCaseResponse(testCase);
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        const target = e.meta?.target as string[] | undefined;
-
-        if (target?.includes('order')) {
-          throw new ResponseError(
-            400,
-            'Order already exists within this exercise',
-          );
-        }
-      }
+      throwIfDuplicate(e);
 
       throw e;
     }
@@ -161,7 +151,7 @@ export class TestCaseService {
     const data = Validation.validate(TestCaseValidation.UPDATE, request);
 
     try {
-      const testCase = await prisma.testCase.update({
+      const testCase = await db.testCase.update({
         where: { id },
         data: {
           ...data,
@@ -172,20 +162,13 @@ export class TestCaseService {
 
       return toTestCaseResponse(testCase);
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === 'P2025')
-          throw new ResponseError(404, 'Test case not found');
+      throwIfDuplicate(e);
 
-        if (e.code === 'P2002') {
-          const target = e.meta?.target as string[] | undefined;
-
-          if (target?.includes('order')) {
-            throw new ResponseError(
-              400,
-              'Order already exists within this exercise',
-            );
-          }
-        }
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2025'
+      ) {
+        throw new ResponseError(404, 'Test case not found');
       }
 
       throw e;
@@ -194,7 +177,7 @@ export class TestCaseService {
 
   static async deleteTestCase(id: number): Promise<void> {
     try {
-      await prisma.testCase.delete({ where: { id } });
+      await db.testCase.delete({ where: { id } });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&

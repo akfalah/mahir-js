@@ -2,9 +2,13 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
 import { Prisma } from '../../generated/prisma/client';
-import { Role, SubmissionStatus, TestResultStatus } from '../../generated/prisma/enums';
+import {
+  Role,
+  SubmissionStatus,
+  TestResultStatus,
+} from '../../generated/prisma/enums';
 
-import { prisma } from '../../src/applications/database';
+import { db } from '../../src/applications/database';
 import { JwtPayload } from '../../src/models/auth.model';
 
 export const TEST_DOMAIN = 'mahir.test';
@@ -29,38 +33,44 @@ export function uniqueEmail(prefix: string, label: string) {
 }
 
 export async function cleanupTestData(prefix: string) {
-  await prisma.testResult.deleteMany({
+  await db.testResult.deleteMany({
     where: {
       OR: [
         { submission: { user: { email: { endsWith: `@${TEST_DOMAIN}` } } } },
         {
           testCase: {
-            exercise: { material: { module: { slug: { startsWith: prefix } } } },
+            exercise: {
+              material: { module: { slug: { startsWith: prefix } } },
+            },
           },
         },
       ],
     },
   });
 
-  await prisma.submission.deleteMany({
+  await db.submission.deleteMany({
     where: {
       OR: [
         { user: { email: { endsWith: `@${TEST_DOMAIN}` } } },
-        { exercise: { material: { module: { slug: { startsWith: prefix } } } } },
+        {
+          exercise: { material: { module: { slug: { startsWith: prefix } } } },
+        },
       ],
     },
   });
 
-  await prisma.exerciseProgress.deleteMany({
+  await db.exerciseProgress.deleteMany({
     where: {
       OR: [
         { user: { email: { endsWith: `@${TEST_DOMAIN}` } } },
-        { exercise: { material: { module: { slug: { startsWith: prefix } } } } },
+        {
+          exercise: { material: { module: { slug: { startsWith: prefix } } } },
+        },
       ],
     },
   });
 
-  await prisma.materialProgress.deleteMany({
+  await db.materialProgress.deleteMany({
     where: {
       OR: [
         { user: { email: { endsWith: `@${TEST_DOMAIN}` } } },
@@ -69,7 +79,7 @@ export async function cleanupTestData(prefix: string) {
     },
   });
 
-  await prisma.moduleProgress.deleteMany({
+  await db.moduleProgress.deleteMany({
     where: {
       OR: [
         { user: { email: { endsWith: `@${TEST_DOMAIN}` } } },
@@ -78,23 +88,25 @@ export async function cleanupTestData(prefix: string) {
     },
   });
 
-  await prisma.testCase.deleteMany({
-    where: { exercise: { material: { module: { slug: { startsWith: prefix } } } } },
+  await db.testCase.deleteMany({
+    where: {
+      exercise: { material: { module: { slug: { startsWith: prefix } } } },
+    },
   });
 
-  await prisma.exercise.deleteMany({
+  await db.exercise.deleteMany({
     where: { material: { module: { slug: { startsWith: prefix } } } },
   });
 
-  await prisma.material.deleteMany({
+  await db.material.deleteMany({
     where: { module: { slug: { startsWith: prefix } } },
   });
 
-  await prisma.module.deleteMany({
+  await db.module.deleteMany({
     where: { slug: { startsWith: prefix } },
   });
 
-  await prisma.user.deleteMany({
+  await db.user.deleteMany({
     where: { email: { endsWith: `@${TEST_DOMAIN}` } },
   });
 }
@@ -110,7 +122,7 @@ export async function createUserFixture({
   role?: Role;
   password?: string;
 }) {
-  const user = await prisma.user.create({
+  const user = await db.user.create({
     data: {
       email: uniqueEmail(prefix, label),
       name: `${label} User`,
@@ -142,7 +154,7 @@ export async function createModuleFixture({
   order?: number;
   isPublished?: boolean;
 }) {
-  return prisma.module.create({
+  return db.module.create({
     data: {
       slug: `${prefix}-${label}`,
       title: `${prefix} ${label}`,
@@ -168,7 +180,7 @@ export async function createMaterialFixture({
   isPublished?: boolean;
   content?: string;
 }) {
-  return prisma.material.create({
+  return db.material.create({
     data: {
       moduleId,
       slug: `${prefix}-${label}`,
@@ -202,7 +214,7 @@ export async function createExerciseFixture({
   starterCode?: string;
   syntaxRules?: Record<string, string[]>;
 }) {
-  return prisma.exercise.create({
+  return db.exercise.create({
     data: {
       materialId,
       slug: `${prefix}-${label}`,
@@ -234,7 +246,7 @@ export async function createTestCaseFixture({
   order?: number;
   isPublished?: boolean;
 }) {
-  return prisma.testCase.create({
+  return db.testCase.create({
     data: {
       exerciseId,
       description,
@@ -247,9 +259,21 @@ export async function createTestCaseFixture({
 }
 
 export async function createLearningPathFixture(prefix: string) {
-  const module = await createModuleFixture({ prefix, label: 'conditional', order: nextOrder() });
-  const material = await createMaterialFixture({ prefix, moduleId: module.id, label: 'if-else' });
-  const exercise = await createExerciseFixture({ prefix, materialId: material.id, label: 'is-adult' });
+  const module = await createModuleFixture({
+    prefix,
+    label: 'conditional',
+    order: nextOrder(),
+  });
+  const material = await createMaterialFixture({
+    prefix,
+    moduleId: module.id,
+    label: 'if-else',
+  });
+  const exercise = await createExerciseFixture({
+    prefix,
+    materialId: material.id,
+    label: 'is-adult',
+  });
 
   const testCaseOne = await createTestCaseFixture({
     exerciseId: exercise.id,
@@ -281,7 +305,7 @@ export async function createSubmissionFixture({
   status?: SubmissionStatus;
   code?: string;
 }) {
-  return prisma.submission.create({
+  return db.submission.create({
     data: {
       userId,
       exerciseId,
@@ -306,7 +330,7 @@ export async function createTestResultFixture({
   expected?: string;
   received?: string | null;
 }) {
-  return prisma.testResult.create({
+  return db.testResult.create({
     data: {
       submissionId,
       testCaseId,
@@ -314,7 +338,10 @@ export async function createTestResultFixture({
       status,
       expected,
       received,
-      failureMessage: status === TestResultStatus.PASSED ? null : 'Expected and received values are different.',
+      failureMessage:
+        status === TestResultStatus.PASSED
+          ? null
+          : 'Expected and received values are different.',
     },
   });
 }

@@ -28,7 +28,7 @@ export class SubmissionValidation {
   });
 
   static readonly CREATE: ZodType<CreateSubmissionRequest> = z.object({
-    exerciseId: z.number().min(1),
-    code: z.string().min(1),
+    exerciseId: z.number().int().min(1),
+    code: z.string().trim().min(1),
   });
 }

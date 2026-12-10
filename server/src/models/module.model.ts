@@ -74,12 +74,11 @@ export function toModuleResponse(module: Module): ModuleResponse {
 
 export function toModuleDetailResponse(
   module: Module & { materials: MaterialSummarySource[] },
-  isAdmin: boolean,
 ): ModuleDetailResponse {
   return {
     ...toModuleResponse(module),
     materials: module.materials.map((material) =>
-      toMaterialSummaryResponse(material, isAdmin),
+      toMaterialSummaryResponse(material),
     ),
   };
 }

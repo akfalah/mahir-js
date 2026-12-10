@@ -7,7 +7,7 @@ import { logger } from './logger';
 const connectionString = `${process.env.DATABASE_URL}`;
 
 const adapter = new PrismaPg({ connectionString });
-const prisma = new PrismaClient({
+const db = new PrismaClient({
   adapter,
   log: [
     {
@@ -29,20 +29,20 @@ const prisma = new PrismaClient({
   ],
 });
 
-prisma.$on('error', (e) => {
-  logger.error(e);
-});
+// db.$on('error', (e) => {
+//   logger.error(e);
+// });
 
-prisma.$on('warn', (e) => {
-  logger.warn(e);
-});
+// db.$on('warn', (e) => {
+//   logger.warn(e);
+// });
 
-prisma.$on('info', (e) => {
-  logger.info(e);
-});
+// db.$on('info', (e) => {
+//   logger.info(e);
+// });
 
-prisma.$on('query', (e) => {
-  logger.info(e);
-});
+// db.$on('query', (e) => {
+//   logger.info(e);
+// });
 
-export { prisma };
+export { db };
