@@ -36,6 +36,32 @@ const api = supertest(server);
 
 const prefix = createTestPrefix('assessment');
 
+// The learning path locks every published module after the first one for
+// students. Submission tests need an open exercise, so the module under test
+// becomes the FIRST published module: other test modules of this run are
+// unpublished, and its order drops below any other published module (seed
+// data, leftovers), which are never touched.
+async function makeFirstModule(moduleId: number) {
+  await db.module.updateMany({
+    where: {
+      id: { not: moduleId },
+      slug: { startsWith: prefix },
+      isPublished: true,
+    },
+    data: { isPublished: false },
+  });
+
+  const lowest = await db.module.aggregate({
+    where: { id: { not: moduleId }, isPublished: true },
+    _min: { order: true },
+  });
+
+  await db.module.update({
+    where: { id: moduleId },
+    data: { isPublished: true, order: (lowest._min.order ?? 1) - 1 },
+  });
+}
+
 describe('submission, AGS API, and progress endpoints', () => {
   let adminToken: string;
   let studentToken: string;
@@ -65,6 +91,13 @@ describe('submission, AGS API, and progress endpoints', () => {
       role: Role.STUDENT,
     });
     const learningPath = await createLearningPathFixture(prefix);
+
+    // students can only reach this exercise if its module is the first one
+    const parent = await db.material.findUniqueOrThrow({
+      where: { id: learningPath.material.id },
+      select: { moduleId: true },
+    });
+    await makeFirstModule(parent.moduleId);
 
     const draftExercise = await createExerciseFixture({
       prefix,
@@ -161,10 +194,24 @@ describe('submission, AGS API, and progress endpoints', () => {
       expect(res.body.data.testResults[0]).toMatchObject({
         expected: 'true',
         received: 'false',
+        // a wrong answer has no message: the client builds
+        // "Expected true, got false" from expected and received
+        failureMessage: null,
       });
-      expect(res.body.data.testResults[0].failureMessage).not.toContain(
-        'node_modules',
+    });
+
+    it('returns a short message when the student code throws', async () => {
+      const res = await api
+        .post('/api/submissions/run')
+        .set(authHeader(studentToken))
+        .send({ exerciseId, code: 'return missingVariable >= 18;' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.testResults[0].failureMessage).toContain(
+        'ReferenceError',
       );
+      // first line only: no stack trace
+      expect(res.body.data.testResults[0].failureMessage).not.toContain('\n');
     });
 
     it('returns ERROR for syntax error or syntax rule violation', async () => {
@@ -197,19 +244,27 @@ describe('submission, AGS API, and progress endpoints', () => {
 
       const ruleViolation = await api
         .post('/api/submissions/run')
-        .set(authHeader(studentToken))
+        .set(authHeader(adminToken)) // the grader is under test here, not the lock
         .send({
           exerciseId: ruleViolationExercise.id,
           code: 'return age >= 18;',
         });
 
+      // problems the student caused before any test runs: one errorMessage,
+      // and the tests are marked as not run
       expect(syntaxError.status).toBe(200);
       expect(syntaxError.body.data.status).toBe('ERROR');
+      expect(syntaxError.body.data.errorMessage).toContain('Syntax error');
+
       expect(ruleViolation.status).toBe(200);
       expect(ruleViolation.body.data.status).toBe('ERROR');
-      expect(ruleViolation.body.data.testResults[0].failureMessage).toContain(
-        'You must use',
-      );
+      expect(ruleViolation.body.data.errorMessage).toContain('You must use');
+      expect(
+        ruleViolation.body.data.testResults.every(
+          (result: any) =>
+            result.status === 'ERROR' && result.failureMessage === null,
+        ),
+      ).toBe(true);
     });
 
     it('does not allow students to run unpublished exercises', async () => {
@@ -341,7 +396,8 @@ describe('submission, AGS API, and progress endpoints', () => {
 
       expect(owner.status).toBe(200);
       expect(owner.body.data.testResults).toHaveLength(1);
-      expect(otherStudent.status).toBe(403);
+      // someone else's submission looks the same as one that does not exist
+      expect(otherStudent.status).toBe(404);
       expect(admin.status).toBe(200);
       expect(notFound.status).toBe(404);
       expect(otherStudentOwn.status).toBe(200);

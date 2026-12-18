@@ -28,10 +28,7 @@ import { SubmissionValidation } from '../validations/submission.validation';
 
 import { gradeSubmissionCode } from '../utils/grade-exercise';
 import { normalizeCodeForCompare } from '../utils/normalize-code-for-compare';
-import {
-  toStudentErrorMessage,
-  toStudentFailureMessage,
-} from '../utils/student-message';
+import { toStudentErrorMessage } from '../utils/student-message';
 
 import { submissionQueue } from '../queues/submission.queue';
 
@@ -192,10 +189,7 @@ export class SubmissionService {
           status: result.status,
           expected: result.expected,
           received: result.received,
-          failureMessage: toStudentFailureMessage(
-            result.status,
-            result.failureMessage,
-          ),
+          failureMessage: result.failureMessage,
         })),
       };
     } catch (e) {
